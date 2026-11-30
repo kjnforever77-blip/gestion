@@ -230,7 +230,7 @@ let STORAGE_OK=true;
 function load(){try{const s=localStorage.getItem(KEY);if(s)return migrate(JSON.parse(s))}catch(e){STORAGE_OK=false}return defaultDB()}
 let DB=load();
 function saveLocal(){try{localStorage.setItem(KEY,JSON.stringify(DB));STORAGE_OK=true}catch(e){STORAGE_OK=false;toast("Attention : enregistrement impossible dans ce navigateur. Téléchargez une sauvegarde.")}}
-const APP_VERSION='121 (30/11/2026)';
+const APP_VERSION='122 (30/11/2026)';
 let TRY=false,TRY_REAL=null;
 function save(){if(TRY)return;saveLocal();if(CLOUD){SYNC.dirty=true;saveSync();clearTimeout(SYNC.timer);SYNC.timer=setTimeout(cloudPush,800);renderSync();return}if(FH){SYNC.dirty=true;saveSync();clearTimeout(SYNC.timer);SYNC.timer=setTimeout(writeFile,700);renderSync()}}
 
@@ -1138,7 +1138,7 @@ async function docDir(ask){
 function docBase(e,t){return [e.matricule,e.matriculeMat].filter(Boolean).map(m=>String(m).replace(/[^A-Za-z0-9_-]/g,'')+'_'+t)}
 async function docFind(e,t,ask){const d=await docDir(ask);if(!d||!e)return null;
  for(const b of docBase(e,t))for(const x of ['pdf','jpg','jpeg','png']){try{const fh=await d.getFileHandle(b+'.'+x);const f=await fh.getFile();return {name:b+'.'+x,file:f,ext:x}}catch(_){}}return null}
-async function docFill(eid){const box=document.getElementById('docs_'+eid);if(!box)return;const e=elv(eid);
+async function docFill(eid){const box=document.getElementById('docs_'+eid);if(!box)return;const e=elv(eid);if(CLOUD){try{await cloudList('documents',true)}catch(x){}}
  const rows=await Promise.all(DOC_TYPES.map(async([t,l])=>{const r=await docFind(e,t,false);
   return `<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:4px 0"><span style="min-width:150px">${esc(l)}</span>${r?`<span class="tag">✓ joint (${r.ext.toUpperCase()}, ${fmtDate(new Date(r.file.lastModified).toISOString().slice(0,10))})</span><button class="small" onclick="docView('${eid}','${t}')">Voir / imprimer</button>${ARCH()?'':`<button class="small" onclick="docPick('${eid}','${t}')">Remplacer…</button>`}`:(BDIR_OK?`<span class="muted">aucun</span>`+(ARCH()?'':`<button class="small" onclick="docPick('${eid}','${t}')">Joindre…</button>`):DIR_OK?`<span class="muted">dossier « gestion d'ecole » non connecté sur cet ordinateur</span><button class="small primary" onclick="docConnect('${eid}')">Connecter le dossier</button>`:`<span class="muted">disponible seulement sur l’ordinateur (Chrome / Edge)</span>`)}</div>`}));
  box.innerHTML=rows.join('');}
