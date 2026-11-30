@@ -230,9 +230,9 @@ let STORAGE_OK=true;
 function load(){try{const s=localStorage.getItem(KEY);if(s)return migrate(JSON.parse(s))}catch(e){STORAGE_OK=false}return defaultDB()}
 let DB=load();
 function saveLocal(){try{localStorage.setItem(KEY,JSON.stringify(DB));STORAGE_OK=true}catch(e){STORAGE_OK=false;toast("Attention : enregistrement impossible dans ce navigateur. Téléchargez une sauvegarde.")}}
-const APP_VERSION='119 (27/11/2026)';
+const APP_VERSION='120 (30/11/2026)';
 let TRY=false,TRY_REAL=null;
-function save(){if(TRY)return;saveLocal();if(FH){SYNC.dirty=true;saveSync();clearTimeout(SYNC.timer);SYNC.timer=setTimeout(writeFile,700);renderSync()}}
+function save(){if(TRY)return;saveLocal();if(CLOUD){SYNC.dirty=true;saveSync();clearTimeout(SYNC.timer);SYNC.timer=setTimeout(cloudPush,800);renderSync();return}if(FH){SYNC.dirty=true;saveSync();clearTimeout(SYNC.timer);SYNC.timer=setTimeout(writeFile,700);renderSync()}}
 
 /* ---------- Fichier de données partagé (OneDrive) ---------- */
 const FS_OK=typeof window.showOpenFilePicker==='function';
@@ -301,7 +301,192 @@ async function pollFile(){
  catch(e){/* fichier momentanément indisponible */}
 }
 setInterval(pollFile,15000);window.addEventListener('beforeunload',e=>{if(FH&&SYNC.dirty&&FSTATE==='ok'){writeFile();e.preventDefault();e.returnValue=''}});window.addEventListener('focus',()=>setTimeout(pollFile,300));
+/* ---------- Stockage en ligne (Google Apps Script) : données, photos, documents ---------- */
+/* Chaque ordinateur garde une copie ; les saisies partent en ligne dès qu'il y a internet. Si deux ordinateurs ont saisi en même temps, les deux saisies sont fusionnées. */
+var CLOUD=(()=>{try{return JSON.parse(localStorage.getItem(KEY+'_cloud'))||null}catch(e){return null}})();
+let CL_BUSY=false,CL_RETRY=null,CL_LAST_OK=0,CL_MSG=[];
+function cloudSet(c){CLOUD=c;try{c?localStorage.setItem(KEY+'_cloud',JSON.stringify(c)):localStorage.removeItem(KEY+'_cloud')}catch(e){}}
+async function cloudCall(a,o,ms){
+ const ctl=new AbortController();const t=setTimeout(()=>ctl.abort(),ms||60000);
+ try{const r=await fetch(CLOUD.url,{method:'POST',body:JSON.stringify(Object.assign({key:CLOUD.key,a},o||{})),signal:ctl.signal,redirect:'follow'});
+  const j=await r.json();if(!j.ok&&!j.conflict){const e=new Error(j.error||'erreur du serveur');e.server=true;throw e}return j}
+ finally{clearTimeout(t)}
+}
+async function cloudBaseSet(s){try{await idbSet('cloudbase',s)}catch(e){}}
+async function cloudBaseGet(){try{const s=await idbGet('cloudbase');return s?JSON.parse(s):null}catch(e){return null}}
+function cloudErr(e){if(e&&e.server){FSTATE='error';FERR=e.message}else{FSTATE='offline';clearTimeout(CL_RETRY);CL_RETRY=setTimeout(()=>cloudSync(),30000)}renderSync()}
+/* envoi des modifications de cet ordinateur */
+async function cloudPush(){
+ if(TRY||!CLOUD||CL_BUSY)return;clearTimeout(SYNC.timer);if(!SYNC.dirty)return;
+ CL_BUSY=true;renderSync();
+ try{
+  for(let k=0;k<4;k++){
+   const snap=JSON.stringify(DB);
+   const r=await cloudCall('put',{base:SYNC.baseRev,data:snap,by:devName()||'?'});
+   if(r.ok){const mine=JSON.parse(snap);mine.meta={rev:r.rev,at:r.at,by:devName()||'?'};await cloudBaseSet(JSON.stringify(mine));
+    DB.meta=mine.meta;SYNC.baseRev=r.rev;SYNC.at=r.at;if(JSON.stringify(DB)===JSON.stringify(mine))SYNC.dirty=false;saveSync();saveLocal();FSTATE='ok';CL_LAST_OK=Date.now();break}
+   // l'autre ordinateur a enregistré entre-temps : fusion puis nouvel envoi
+   const theirs=migrate(JSON.parse(r.data));const base=await cloudBaseGet();
+   const res=mergeDB(base,DB,theirs);DB=migrate(res.db);DB.meta=theirs.meta;SYNC.baseRev=r.rev;await cloudBaseSet(r.data);saveLocal();
+   if(res.msgs.length)CL_MSG.push(...res.msgs);
+  }
+  if(CL_MSG.length){const m=CL_MSG.splice(0);render();alert("Saisies faites en même temps sur un autre ordinateur — elles ont été réunies.\n\n"+m.join('\n'))}
+  else render();
+ }catch(e){cloudErr(e)}
+ finally{CL_BUSY=false;renderSync()}
+ if(SYNC.dirty&&FSTATE==='ok'){SYNC.timer=setTimeout(cloudPush,1500)}
+}
+/* réception des modifications de l'autre ordinateur */
+async function cloudSync(quiet){
+ if(TRY||!CLOUD||CL_BUSY)return;
+ if(SYNC.dirty)return cloudPush();
+ try{const h=await cloudCall('head',{},20000);CL_LAST_OK=Date.now();if(FSTATE!=='ok'){FSTATE='ok';renderSync()}
+  if(h.rev===SYNC.baseRev||h.rev<0)return;
+  if(!quiet&&document.getElementById('mbg'))return;
+  const ae=document.activeElement;if(!quiet&&role()&&ae&&['INPUT','SELECT','TEXTAREA'].includes(ae.tagName)&&document.getElementById('main').contains(ae))return;
+  CL_BUSY=true;const g=await cloudCall('get');CL_BUSY=false;
+  if(SYNC.dirty)return cloudPush();
+  const cur=migrate(JSON.parse(g.data));DB=cur;SYNC.baseRev=g.rev;SYNC.at=cur.meta?.at||null;saveSync();saveLocal();await cloudBaseSet(g.data);render();
+  if(!quiet)toast(`Mis à jour : saisies de ${cur.meta?.by||"l'autre ordinateur"}`);
+ }catch(e){CL_BUSY=false;cloudErr(e)}
+}
+setInterval(()=>{if(CLOUD&&!document.hidden)cloudSync()},20000);
+window.addEventListener('focus',()=>{if(CLOUD)setTimeout(()=>cloudSync(),300)});
+window.addEventListener('online',()=>{if(CLOUD)cloudSync()});
+window.addEventListener('beforeunload',e=>{if(CLOUD&&SYNC.dirty){cloudPush();e.preventDefault();e.returnValue=''}});
+
+/* fusion à trois : base = dernière version commune, mine = cet ordinateur, theirs = version en ligne */
+function mergeDB(base,mine,theirs){
+ base=base||{};const out={},msgs=[];const J=x=>x===undefined?undefined:JSON.stringify(x);
+ const pick=(b,m,t)=>{const B=J(b),M=J(m),T=J(t);if(M===T)return m;if(M===B)return t;if(T===B)return m;
+  if(m===undefined)return t;if(t===undefined)return m;return m};
+ const keys=new Set([...Object.keys(theirs),...Object.keys(mine)]);
+ for(const k of keys){
+  const b=base[k],m=mine[k],t=theirs[k];
+  if(k==='meta'){out[k]=t;continue}
+  if(k==='journal'){const seen=new Set(),L=[];[...(t||[]),...(m||[])].forEach(x=>{const s=J(x);if(!seen.has(s)){seen.add(s);L.push(x)}});L.sort((x,y)=>String(x.t||'').localeCompare(String(y.t||'')));out[k]=L;continue}
+  if(Array.isArray(m)&&Array.isArray(t)&&[...m,...t].every(x=>x&&typeof x==='object'&&x.id)){out[k]=mergeList(Array.isArray(b)?b:[],m,t);continue}
+  if(k==='settings'||k==='evals'){out[k]=mergeObj(b||{},m||{},t||{},pick);continue}
+  out[k]=pick(b,m,t);
+ }
+ // numéros en double (reçus, matricules, dépenses) : le numéro pris en ligne est gardé, celui de cet ordinateur est changé
+ const tIds=k=>new Set((theirs[k]||[]).map(x=>x.id));
+ const fix=(list,field,label,onNew)=>{const L=out[list]||[],T=tIds(list),seen={};
+  L.filter(x=>T.has(x.id)).forEach(x=>{if(x[field])seen[x[field]]=1});
+  L.filter(x=>!T.has(x.id)&&x[field]).forEach(x=>{if(!seen[x[field]]){seen[x[field]]=1;return}
+   const old=x[field],mm=String(old).match(/^(.*?)(\d+)$/);if(!mm)return;
+   let mx=0;L.forEach(y=>{const s=String(y[field]||'');if(s.startsWith(mm[1])){const v=parseInt(s.slice(mm[1].length),10);if(v>mx)mx=v}});
+   x[field]=mm[1]+String(mx+1).padStart(mm[2].length,'0');seen[x[field]]=1;if(onNew)onNew(x,old);msgs.push(label(x,old))})};
+ const nm=id=>{const e=(out.eleves||[]).find(y=>y.id===id);return e?`${e.nom||''} ${e.prenoms||''}`.trim():''};
+ const insE=iid=>{const i=(out.inscriptions||[]).find(y=>y.id===iid);return i?nm(i.eleveId):''};
+ fix('paiements','recu',(x,old)=>`• Reçu ${old} (${insE(x.inscriptionId)}, ${x.montant} F) : ce numéro avait déjà été utilisé sur l'autre ordinateur. Nouveau numéro : ${x.recu}. Corrigez le reçu papier.`,
+  x=>{const mm=String(x.recu).match(/-A(\d+)$/);if(mm&&out.settings){const a=out.settings.annee;out.settings.cptRecuA=out.settings.cptRecuA||{};out.settings.cptRecuA[a]=Math.max(+out.settings.cptRecuA[a]||0,+mm[1])}});
+ fix('eleves','matricule',(x,old)=>`• Matricule ${old} (${nm(x.id)}) déjà utilisé sur l'autre ordinateur. Nouveau matricule : ${x.matricule}.`,
+  x=>{const mm=String(x.matricule).match(/^([A-Za-z]*)(\d+)$/);if(mm&&out.settings){const ec=Object.keys(out.settings.prefixes||{}).find(e=>out.settings.prefixes[e]===mm[1]);if(ec)out.settings.cptMat[ec]=Math.max(+out.settings.cptMat[ec]||0,+mm[2])}});
+ fix('depenses','recu',(x,old)=>`• Dépense ${old} (${x.desc||''}) : numéro déjà utilisé sur l'autre ordinateur. Nouveau numéro : ${x.recu}.`);
+ fix('apeRemises','no',(x,old)=>`• Bon APE ${old} : numéro déjà utilisé sur l'autre ordinateur. Nouveau numéro : ${x.no}.`);
+ return {db:out,msgs};
+}
+function mergeList(b,m,t){
+ const B={},M={},T={};b.forEach(x=>B[x.id]=x);m.forEach(x=>M[x.id]=x);t.forEach(x=>T[x.id]=x);const J=JSON.stringify;const out=[];
+ const one=id=>{const bb=B[id],mm=M[id],tt=T[id];
+  if(mm&&tt){const sm=J(mm),st=J(tt);if(sm===st)return mm;const sb=bb?J(bb):null;if(sm===sb)return tt;return mm}
+  if(mm){if(!bb)return mm;return J(mm)===J(bb)?null:mm}   // supprimé en ligne : on suit, sauf si modifié ici
+  if(tt){if(!bb)return tt;return J(tt)===J(bb)?null:tt}   // supprimé ici
+  return null};
+ const done=new Set();
+ t.forEach(x=>{done.add(x.id);const r=one(x.id);if(r)out.push(r)});
+ m.forEach(x=>{if(done.has(x.id))return;done.add(x.id);const r=one(x.id);if(r)out.push(r)});
+ return out;
+}
+function mergeObj(b,m,t,pick){
+ const out={};const ks=new Set([...Object.keys(t),...Object.keys(m)]);
+ for(const k of ks){
+  if(/^cpt/.test(k)){const mx=(x,y)=>{if(typeof x==="number"||typeof y==="number")return Math.max(+x||0,+y||0);
+    if(x&&y&&typeof x==='object'&&typeof y==='object'){const o={};new Set([...Object.keys(x),...Object.keys(y)]).forEach(j=>o[j]=mx(x[j],y[j]));return o}return y??x};
+   out[k]=mx(m[k],t[k]);continue}
+  const r=pick(b[k],m[k],t[k]);if(r!==undefined)out[k]=r;
+ }
+ return out;
+}
+
+/* photos et documents en ligne : se comportent comme un dossier (même code que le dossier OneDrive) */
+const CL_LIST={},CL_LIST_AT={},CL_Q={};let CL_QT=null;
+async function cloudList(dir,force){
+ if(!force&&CL_LIST[dir]&&Date.now()-CL_LIST_AT[dir]<120000)return CL_LIST[dir];
+ try{const r=await cloudCall('list',{dir},30000);CL_LIST[dir]=r.files;CL_LIST_AT[dir]=Date.now()}catch(e){if(!CL_LIST[dir]){const c=await idbGet('cl_list_'+dir).catch(()=>null);CL_LIST[dir]=c||{};CL_LIST_AT[dir]=Date.now()-100000}return CL_LIST[dir]}
+ idbSet('cl_list_'+dir,CL_LIST[dir]).catch(()=>{});return CL_LIST[dir];
+}
+function b64ToBlob(b64,mime){const s=atob(b64),u=new Uint8Array(s.length);for(let i=0;i<s.length;i++)u[i]=s.charCodeAt(i);return new Blob([u],{type:mime||''})}
+function blobToB64(b){return new Promise((res,rej)=>{const r=new FileReader();r.onload=()=>res(String(r.result).split(',')[1]||'');r.onerror=()=>rej(r.error);r.readAsDataURL(b)})}
+function mimeOf(n){return /\.pdf$/i.test(n)?'application/pdf':/\.png$/i.test(n)?'image/png':'image/jpeg'}
+/* les demandes de fichiers sont regroupées (une seule requête pour toute une liste de photos) */
+function cloudFetch(dir,name){return new Promise((res,rej)=>{const k=dir+'/'+name;(CL_Q[k]=CL_Q[k]||[]).push({res,rej});clearTimeout(CL_QT);CL_QT=setTimeout(cloudFlush,60)})}
+async function cloudFlush(){
+ const all=Object.keys(CL_Q);if(!all.length)return;const by={};all.forEach(k=>{const i=k.indexOf('/');(by[k.slice(0,i)]=by[k.slice(0,i)]||[]).push(k.slice(i+1))});
+ for(const dir in by){const names=by[dir];
+  for(let i=0;i<names.length;i+=(dir==='photos'?40:1)){const part=names.slice(i,i+(dir==='photos'?40:1));const W={};part.forEach(n=>{W[n]=CL_Q[dir+'/'+n];delete CL_Q[dir+'/'+n]});
+   try{const r=await cloudCall('fget',{dir,names:part},120000);
+    for(const n of part){const f=r.files[n];if(!f){W[n].forEach(w=>w.rej(new Error('introuvable')));continue}
+     const blob=b64ToBlob(f.b64,f.mime||mimeOf(n));idbSet('cf:'+dir+'/'+n,{t:f.t,blob}).catch(()=>{});W[n].forEach(w=>w.res({t:f.t,blob}))}}
+   catch(e){part.forEach(n=>W[n].forEach(w=>w.rej(e)))}}}
+}
+function cloudDir(dir){
+ const nf=()=>{const e=new Error('introuvable');e.name='NotFoundError';return e};
+ return {kind:'directory',name:dir,cloud:true,queryPermission:async()=>'granted',requestPermission:async()=>'granted',
+  async getDirectoryHandle(n){return cloudDir(n)},
+  async getFileHandle(name,o){const L=await cloudList(dir);const has=!!L[name];if(!has&&!(o&&o.create))throw nf();
+   return {kind:'file',name,
+    async getFile(){const L2=await cloudList(dir);const inf=L2[name];if(!inf)throw nf();
+     let c=null;try{c=await idbGet('cf:'+dir+'/'+name)}catch(e){}
+     if(!c||c.t!==inf[0]){try{c=await cloudFetch(dir,name)}catch(e){if(!c)throw e}}
+     return new File([c.blob],name,{type:c.blob.type||mimeOf(name),lastModified:c.t})},
+    async createWritable(){let data=null;return {async write(b){data=b},async close(){
+     const b64=await blobToB64(data);const r=await cloudCall('fput',{dir,name,b64,mime:data.type||mimeOf(name)},180000);
+     const L3=await cloudList(dir);L3[name]=[r.t,data.size];idbSet('cf:'+dir+'/'+name,{t:r.t,blob:data}).catch(()=>{})}}}}},
+  async removeEntry(name){await cloudCall('fdel',{dir,name});const L=await cloudList(dir);delete L[name];idbSet('cf:'+dir+'/'+name,null).catch(()=>{})}};
+}
+
+/* brancher cet ordinateur : lien ou code de connexion (adresse#clé) donné par la direction */
+function cloudParse(code){code=String(code||'').trim();try{if(!/^https:/.test(code))code=decodeURIComponent(escape(atob(code)))}catch(e){}
+ const i=code.indexOf('#');if(i<0)return null;const url=code.slice(0,i).trim(),key=code.slice(i+1).trim();
+ if(!/^https:\/\/script\.google(usercontent)?\.com\//.test(url)||!key)return null;return {url,key}}
+async function cloudConnect(code){
+ if(TRY){alert("Terminez d'abord le mode essai.");return}
+ const c=cloudParse(code);if(!c){alert("Ce code de connexion n'est pas valable.");return}
+ if(!devName()){const n=prompt("Nom de cet ordinateur (ex. Laptop école, MacBook) :",'');if(!n||!n.trim())return;setDevName(n)}
+ const prev=CLOUD;cloudSet(c);let h;
+ try{h=await cloudCall('head',{},30000)}catch(e){cloudSet(prev);alert("Connexion impossible : "+(e.server?e.message:"pas d'internet ou adresse incorrecte")+".");return}
+ if(h.rev<0){
+  if(!confirm(`Le stockage en ligne est vide.\n\nEnvoyer les données de cet ordinateur (${DB.eleves.length} élèves, ${DB.paiements.length} paiements) ?`)){cloudSet(prev);return}
+  SYNC.baseRev=-1;SYNC.dirty=true;saveSync();
+ }else{
+  if(DB.eleves.length&&(SYNC.dirty||!prev))download(`EAenJC_copie_avant_stockage_en_ligne_${today()}.json`,JSON.stringify(DB),'application/json');
+  SYNC.baseRev=null;SYNC.dirty=false;saveSync();
+ }
+ FH=null;await idbSet('fh',null).catch(()=>{});FSTATE='ok';
+ PDIR=cloudDir('photos');PDIR_OK=true;Object.keys(AV).forEach(k=>delete AV[k]);
+ if(h.rev<0)await cloudPush();else await cloudSync(true);
+ render();toast('Cet ordinateur est relié au stockage en ligne');
+}
+async function cloudDisconnect(){if(!confirm("Débrancher cet ordinateur du stockage en ligne ?\nIl gardera sa copie, mais ne recevra plus les saisies des autres ordinateurs."))return;
+ cloudSet(null);FSTATE='none';SYNC={baseRev:null,dirty:false};saveSync();PDIR=null;PDIR_OK=false;Object.keys(AV).forEach(k=>delete AV[k]);render()}
+function cloudLinkMake(){const u=prompt("Adresse de l'application Web (…/exec) :");if(!u)return;const k=prompt('Clé :');if(!k)return;
+ const code=btoa(unescape(encodeURIComponent(u.trim()+'#'+k.trim())));const link=location.origin+location.pathname+'#relier='+code;
+ navigator.clipboard?.writeText(link).catch(()=>{});prompt("Lien à ouvrir une fois sur chaque ordinateur (copié). Ne pas l'imprimer ni le publier :",link)}
+(function(){const m=location.hash.match(/relier=([^&]+)/);if(!m)return;const code=decodeURIComponent(m[1]);history.replaceState(null,'',location.pathname);setTimeout(()=>cloudConnect(code),800)})();
+function cloudCard(){
+ const on=!!CLOUD;
+ return `<div class="card"><h2 style="margin-top:0">Stockage en ligne (école ↔ maison)</h2>
+ ${on?`<p style="margin-top:0">État : <b>${esc(syncLabel())}</b>${CL_LAST_OK?` <span class="muted">— dernier contact ${new Date(CL_LAST_OK).toLocaleTimeString('fr-FR',{hour:'2-digit',minute:'2-digit'})}</span>`:''}</p>
+  <p class="muted">Les données, les photos et les actes de naissance sont gardés en ligne. Sans internet, on peut continuer à travailler : les saisies restent sur cet ordinateur et partent toutes seules quand internet revient.</p>
+  <div class="row">${F('Nom de cet ordinateur','p_dev',devName(),'text','onchange="setDevName(this.value);render()"')}</div>
+  <div class="row" style="margin-top:10px"><button onclick="cloudSync()">Vérifier maintenant</button>${isAdmin()?'<button onclick="cloudLinkMake()">Lien pour un autre ordinateur</button><button onclick="cloudDisconnect()">Débrancher</button>':''}</div>`
+ :`<p class="muted" style="margin-top:0">Pour relier cet ordinateur, ouvrez le lien de connexion envoyé par la direction, ou collez ici le code de connexion.</p>
+  <div class="row"><div class="field" style="flex:1"><label>Code de connexion</label><input id="cl_code" type="password" autocomplete="off"></div><button class="primary" onclick="cloudConnect(document.getElementById('cl_code').value)">Relier cet ordinateur</button></div>`}</div>`;
+}
 function syncLabel(){
+ if(CLOUD){if(FSTATE==='offline')return "⚠ Pas d'internet — saisies gardées sur cet ordinateur"+(SYNC.dirty?' (envoi automatique plus tard)':'');if(FSTATE==='error')return '⚠ Stockage en ligne : '+FERR;if(CL_BUSY||SYNC.dirty)return '… envoi en ligne';return '✓ Enregistré en ligne'+(SYNC.at?' '+new Date(SYNC.at).toLocaleTimeString('fr-FR',{hour:'2-digit',minute:'2-digit'}):'')}
  if(!FH&&FSTATE!=='need')return FS_OK?'Fichier partagé : non connecté':'';
  if(FSTATE==='need')return '⚠ Fichier de données à reconnecter';
  if(FSTATE==='conflict')return '⚠ Conflit avec l\'autre ordinateur';
@@ -311,6 +496,8 @@ function syncLabel(){
 }
 function renderSync(){const el=document.getElementById('syncst');if(el)el.textContent=syncLabel();fileGate()}
 function syncBanner(){
+ if(CLOUD){if(FSTATE==='offline'&&SYNC.dirty)return `<div class="banner"><b>Pas d'internet pour le moment.</b> Les saisies sont gardées sur cet ordinateur et partiront toutes seules quand internet reviendra. <button class="small" onclick="cloudSync()">Réessayer</button></div>`;
+  if(FSTATE==='error')return `<div class="banner"><b>Le stockage en ligne a refusé l'enregistrement</b> (${esc(FERR)}). Les saisies restent sur cet ordinateur. <button class="small" onclick="FSTATE='ok';cloudSync()">Réessayer</button></div>`;return ''}
  if(FSTATE==='need')return `<div class="banner"><b>Fichier de données partagé :</b> Chrome demande votre accord pour l'utiliser à nouveau. <button class="small primary" onclick="reconnect()">Reconnecter le fichier</button></div>`;
  if(FSTATE==='conflict')return `<div class="banner" style="border-color:#e8a29b;background:#fff4f2"><b>Attention : le fichier a été modifié sur un autre ordinateur</b> (${esc(CONFLICT?.by||'?')}, ${CONFLICT?.at?new Date(CONFLICT.at).toLocaleString('fr-FR'):'?'}) pendant que vous aviez des modifications non synchronisées ici.<br>
   <button class="small primary" onclick="resolveConflict(false)">Charger la version du fichier (recommandé)</button> <button class="small" onclick="resolveConflict(true)">Garder ma version et écraser le fichier</button><br><span class="muted">Dans les deux cas, l'autre version est téléchargée en copie de sécurité.</span></div>`;
@@ -318,6 +505,7 @@ function syncBanner(){
  return '';
 }
 async function initFile(){
+ if(CLOUD){FSTATE='ok';PDIR=cloudDir('photos');PDIR_OK=true;FREADY=true;fileGate();cloudSync(true);return}
  if(!FS_OK)return;
  try{const h=await idbGet('fh');if(h){FH=h;const perm=await h.queryPermission({mode:'readwrite'});
   if(perm==='granted')await openHandle(h,'resume');else{FSTATE='need';render()}}}catch(e){}
@@ -328,7 +516,7 @@ let FREADY=false;
 function fileGate(){
  let el=document.getElementById('fgate');
  const skip=(()=>{try{return sessionStorage.getItem('fgate_skip')==='1'}catch(e){return false}})();
- const bad=FSTATE==='need'||FSTATE==='error'||(!FH&&FSTATE==='none');
+ const bad=!CLOUD&&(FSTATE==='need'||FSTATE==='error'||(!FH&&FSTATE==='none'));
  if(FREADY&&!bad&&!TRY)gsSchedule();
  if(!FS_OK||!FREADY||TRY||skip||!bad){if(el)el.remove();return}
  if(!el){el=document.createElement('div');el.id='fgate';document.body.appendChild(el)}
@@ -533,7 +721,7 @@ function render(){
    enregistre avec un fichier pas à jour, OneDrive garde sa version à côté. On les signale et on propose
    d'ajouter ce qui manque (paiements, dépenses, élèves…) sans rien écraser. */
 let CONFLICT_FILES=[];
-async function conflictScan(){if(!BDIR||!BDIR_OK)return;const L=[];
+async function conflictScan(){if(CLOUD||!BDIR||!BDIR_OK)return;const L=[];
  try{for await(const [n,h] of BDIR.entries()){if(h.kind==='file'&&/^EAenJC_donnees.+\.json$/i.test(n)&&n!=='EAenJC_donnees.json')L.push(n)}}catch(e){return}
  const ch=L.join('|')!==CONFLICT_FILES.join('|');CONFLICT_FILES=L.sort();if(ch)render()}
 function conflictBanner(){if(!CONFLICT_FILES.length)return '';
@@ -632,6 +820,7 @@ function b2Card(){const l=b2Last();
  <p>${st}<br>Dernière copie : ${l?`<b>${fmtDate(l)}</b>`:'aucune'}</p>
  <div class="row">${!DIR_OK?'':!B2DIR?'<button class="primary" onclick="b2Connect()">Activer (choisir le dossier)</button>':!B2_OK?'<button class="primary" onclick="b2Auth()">Réautoriser</button>':'<button onclick="b2Backup(true).then(render)">Sauvegarder maintenant</button><button onclick="b2Connect()">Changer de dossier</button><button onclick="b2Forget()">Arrêter</button>'}</div></div>`}
 function bkCard(){
+ if(CLOUD)return `<div class="card"><h2 style="margin-top:0">Sauvegardes automatiques</h2><p style="margin:0">Le stockage en ligne garde une copie de sécurité chaque jour (90 jours), dans le dossier Google Drive « EAenJC_stockage › sauvegardes ».</p></div>`;
  const at=S().autoBackupAt,days=at?Math.floor((Date.now()-new Date(at))/864e5):null;
  const st=!DIR_OK?'<span class="muted">Non disponible dans ce navigateur (utilisez Chrome ou Edge sur l\'ordinateur).</span>'
   :!BDIR?'<b>Non activées sur cet ordinateur.</b>'
@@ -874,7 +1063,7 @@ function saveEleve(id){
 function kv(l,v){return `<div><span class="muted" style="font-size:12px">${l}</span><br>${esc(v||'—')}</div>`}
 /* ---------- Photos des élèves (dossier « photos » sur OneDrive, un fichier par matricule) ---------- */
 const DIR_OK=typeof window.showDirectoryPicker==='function';let PDIR=null,PDIR_OK=false;const PHOTO_URL={};
-async function photoInit(){if(!DIR_OK)return;try{PDIR=await idbGet('pdir');if(PDIR)PDIR_OK=(await PDIR.queryPermission({mode:'readwrite'}))==='granted'}catch(e){PDIR=null}}
+async function photoInit(){if(CLOUD){PDIR=cloudDir('photos');PDIR_OK=true;return}if(!DIR_OK)return;try{PDIR=await idbGet('pdir');if(PDIR)PDIR_OK=(await PDIR.queryPermission({mode:'readwrite'}))==='granted'}catch(e){PDIR=null}}
 async function photoDirEnsure(){
  if(!DIR_OK){alert("Ce navigateur ne permet pas d'utiliser un dossier de photos. Utilisez Chrome ou Edge sur l'ordinateur.");return false}
  if(PDIR&&!PDIR_OK){try{PDIR_OK=(await permReq(PDIR))==='granted'}catch(e){}}
@@ -924,6 +1113,7 @@ async function photoFill(eid){const box=document.getElementById('ph_'+eid);if(!b
 /* ---------- pièces jointes (acte de naissance…) : fichiers dans « gestion d'ecole/documents », nommés par matricule ---------- */
 const DOC_TYPES=[['acte','Acte de naissance']];
 async function docDir(ask){
+ if(CLOUD)return cloudDir('documents');
  if(!DIR_OK){if(ask)alert("Ce navigateur ne permet pas d'enregistrer des documents. Utilisez Chrome ou Edge sur l'ordinateur.");return null}
  if(BDIR&&!BDIR_OK&&ask){try{BDIR_OK=(await permReq(BDIR))==='granted'}catch(e){}}
  if(!BDIR_OK){if(!ask)return null;
@@ -1948,7 +2138,7 @@ function vParam(){
  const ec=k=>{const e=s.ecoles[k];const lab={nom:"Nom de l'école",devise:'Devise',arrete:"Arrêté d'ouverture",adresse:'Adresse',tel:'Téléphone',directeur:'Directeur'};return `<div class="card" style="flex:1;min-width:300px;margin:0"><h2 style="margin-top:0">${k==='primaire'?'École primaire':'École maternelle'}</h2><div class="form-grid">${Object.keys(lab).map(f=>`<div class="field"><label>${lab[f]}</label><input value="${esc(e[f]||'')}" onchange="S().ecoles['${k}']['${f}']=this.value;save()"></div>`).join('')}</div></div>`};
  const years=[...new Set([DB.settings.annee,...DB.inscriptions.map(i=>i.annee)])].sort().map(y=>[y,y===DB.settings.annee?y+' (en cours)':y+' (archives)']);
  const crow=sortedClasses().map(c=>{const n=DB.inscriptions.filter(i=>i.classeId===c.id).length;return `<tr><td>${c.ecole==='primaire'?'Primaire':'Maternelle'}</td><td>${c.niveau}</td><td><input value="${esc(c.nom)}" style="width:110px" onchange="setCls('${c.id}','nom',this.value)"></td><td><input value="${esc(c.enseignant||'')}" style="width:160px" onchange="setCls('${c.id}','enseignant',this.value)"></td>${RUB().map(r=>`<td><input type="number" min="0" value="${+(c.frais||{})[r.k]||0}" style="width:85px" onchange="setFrais('${c.id}','${r.k}',this.value)"></td>`).join('')}<td style="white-space:nowrap"><button class="small" onclick="editMatieres('${c.id}')">${c.ecole==='primaire'?'Matières':'Domaines'} (${c.matieres.length})</button> <button class="small danger" ${n?'disabled title="Classe utilisée"':''} onclick="delClass('${c.id}')">✕</button></td></tr>`}).join('');
- return `<h1>Paramètres & données</h1>${bkCard()}${b2Card()}${gsCard()}<div class="card"><h2 style="margin-top:0">Photos des élèves</h2><p style="margin-top:0">Les photos sont gardées dans un dossier « photos » sur OneDrive (à côté du fichier de données), une photo par élève, nommée par son numéro (ex. P0185.jpg). Le programme réduit chaque photo (environ 25 Ko). À faire une fois sur chaque ordinateur. On ajoute une photo depuis la fiche de l'élève.</p>${DIR_OK?(PDIR?`<p>Dossier : <b>${esc(PDIR.name)}</b> — ${PDIR_OK?'connecté':'accès à autoriser'}</p><button onclick="photoDirConnect()">${PDIR_OK?'Choisir un autre dossier':'Autoriser / choisir le dossier'}</button> <button onclick="photoDirForget()">Déconnecter</button>`:`<button class="primary" onclick="photoDirConnect()">Connecter le dossier des photos</button>`):'<p class="muted">Non disponible dans ce navigateur (utilisez Chrome ou Edge sur l\'ordinateur).</p>'}</div><div class="card"><h2 style="margin-top:0">Mode essai (pour s'entraîner)</h2><p style="margin-top:0">Pour apprendre à utiliser le programme sans toucher aux vraies données : inscrire un élève, saisir un paiement, imprimer un reçu… Rien n'est enregistré, et les reçus portent la mention « ESSAI ».</p>${TRY?`<button class="primary" onclick="stopEssai()">Terminer l'essai</button>`:`<button class="primary" onclick="startEssai()">Commencer un essai</button>`}</div>
+ return `<h1>Paramètres & données</h1>${bkCard()}${b2Card()}${gsCard()}${CLOUD?'':`<div class="card"><h2 style="margin-top:0">Photos des élèves</h2><p style="margin-top:0">Les photos sont gardées dans un dossier « photos » sur OneDrive (à côté du fichier de données), une photo par élève, nommée par son numéro (ex. P0185.jpg). Le programme réduit chaque photo (environ 25 Ko). À faire une fois sur chaque ordinateur. On ajoute une photo depuis la fiche de l'élève.</p>${DIR_OK?(PDIR?`<p>Dossier : <b>${esc(PDIR.name)}</b> — ${PDIR_OK?'connecté':'accès à autoriser'}</p><button onclick="photoDirConnect()">${PDIR_OK?'Choisir un autre dossier':'Autoriser / choisir le dossier'}</button> <button onclick="photoDirForget()">Déconnecter</button>`:`<button class="primary" onclick="photoDirConnect()">Connecter le dossier des photos</button>`):'<p class="muted">Non disponible dans ce navigateur (utilisez Chrome ou Edge sur l\'ordinateur).</p>'}</div>`}<div class="card"><h2 style="margin-top:0">Mode essai (pour s'entraîner)</h2><p style="margin-top:0">Pour apprendre à utiliser le programme sans toucher aux vraies données : inscrire un élève, saisir un paiement, imprimer un reçu… Rien n'est enregistré, et les reçus portent la mention « ESSAI ».</p>${TRY?`<button class="primary" onclick="stopEssai()">Terminer l'essai</button>`:`<button class="primary" onclick="startEssai()">Commencer un essai</button>`}</div>
  <div class="row" style="align-items:stretch;margin-bottom:14px">${ec('primaire')}${ec('maternelle')}</div>
  <div class="card"><h2 style="margin-top:0">Général</h2><div class="row">
   ${FS('Année affichée','p_an',opts(years,s.annee),'onchange="setViewYear(this.value)"')}
@@ -1965,11 +2155,11 @@ function vParam(){
  <table class="data"><thead><tr><th>École</th><th>Niveau</th><th>Nom de la classe</th><th>Enseignant(e)</th>${RUB().map(r=>`<th>${esc(r.l)} (F)</th>`).join('')}<th></th></tr></thead><tbody>${crow}</tbody></table>
  <p class="muted" style="margin:6px 0 0">Une rubrique à 0 n'est pas due pour cette classe (elle peut quand même être encaissée).</p>
  <div class="row" style="margin-top:12px">${FS('Niveau','p_niv',opts(NIV_ALL))}${F('Nom (ex. CP1 B)','p_cnom','')}<button onclick="addClass()">+ Ajouter une classe</button><span style="flex:1"></span><button onclick="applyFees()">Appliquer les frais des classes aux inscriptions ${esc(s.annee)}</button></div></div>
- <div class="card"><h2 style="margin-top:0">Fichier de données partagé (école ↔ maison, OneDrive)</h2>
+ ${cloudCard()}${CLOUD?'':`<div class="card"><h2 style="margin-top:0">Fichier de données partagé (école ↔ maison, OneDrive)</h2>
  ${FS_OK?`<p class="muted" style="margin-top:0">Les données sont enregistrées automatiquement dans un fichier placé dans un dossier OneDrive (ou Google Drive) synchronisé. Chaque ordinateur (laptop de l'école, MacBook) ouvre ce même fichier : les modifications passent d'un ordinateur à l'autre. Sans internet, on continue à travailler ; OneDrive envoie le fichier dès que la connexion revient. Pensez à choisir « Toujours conserver sur cet appareil » pour ce fichier.</p>
  <div class="row">${F('Nom de cet ordinateur','p_dev',devName(),'text','placeholder="ex. Laptop école" onchange="setDevName(this.value);render()"')}
  <div class="field"><label>État</label><div style="padding:6px 0"><b>${esc(syncLabel())}</b>${FH&&FSTATE==='ok'&&FH.name?` <span class="muted">(${esc(FH.name)})</span>`:''}</div></div></div>
- <div class="row" style="margin-top:10px">${FH||FSTATE==='need'?`${FSTATE==='need'?'<button class="primary" onclick="reconnect()">Reconnecter le fichier</button>':''}<button onclick="disconnectFile()">Déconnecter</button>`:`<button class="primary" onclick="createDataFile()">Créer le fichier de données dans OneDrive (1er ordinateur)</button><button onclick="openDataFile()">Ouvrir le fichier existant (autre ordinateur)</button>`}</div>`:'<p>Cette fonction nécessite Google Chrome (ou Edge).</p>'}</div>
+ <div class="row" style="margin-top:10px">${FH||FSTATE==='need'?`${FSTATE==='need'?'<button class="primary" onclick="reconnect()">Reconnecter le fichier</button>':''}<button onclick="disconnectFile()">Déconnecter</button>`:`<button class="primary" onclick="createDataFile()">Créer le fichier de données dans OneDrive (1er ordinateur)</button><button onclick="openDataFile()">Ouvrir le fichier existant (autre ordinateur)</button>`}</div>`:'<p>Cette fonction nécessite Google Chrome (ou Edge).</p>'}</div>`}
  <div class="card"><h2 style="margin-top:0">Utilisateurs et codes PIN</h2>
  <table class="data" style="margin-bottom:10px"><thead><tr><th>Nom (imprimé sur les reçus)</th><th>Rôle</th><th></th></tr></thead><tbody>${users().map(u=>`<tr><td><b>${esc(u.nom)}</b>${u.id===USER?' <span class="tag">connecté</span>':''}</td><td>${u.role==='admin'?'Direction':'Comptable'}</td><td><button class="small" onclick="formUser('${u.id}')">Modifier</button></td></tr>`).join('')||'<tr><td colspan="3" class="muted">Aucun utilisateur : le programme n\'est pas protégé.</td></tr>'}</tbody></table>
  <div class="row"><button class="primary" onclick="formUser()">+ Ajouter un utilisateur</button></div>
