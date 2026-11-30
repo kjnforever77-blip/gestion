@@ -230,7 +230,7 @@ let STORAGE_OK=true;
 function load(){try{const s=localStorage.getItem(KEY);if(s)return migrate(JSON.parse(s))}catch(e){STORAGE_OK=false}return defaultDB()}
 let DB=load();
 function saveLocal(){try{localStorage.setItem(KEY,JSON.stringify(DB));STORAGE_OK=true}catch(e){STORAGE_OK=false;toast("Attention : enregistrement impossible dans ce navigateur. Téléchargez une sauvegarde.")}}
-const APP_VERSION='124 (30/11/2026)';
+const APP_VERSION='125 (30/11/2026)';
 let TRY=false,TRY_REAL=null;
 function save(){if(TRY)return;saveLocal();if(CLOUD){SYNC.dirty=true;saveSync();clearTimeout(SYNC.timer);SYNC.timer=setTimeout(cloudPush,800);renderSync();return}if(FH){SYNC.dirty=true;saveSync();clearTimeout(SYNC.timer);SYNC.timer=setTimeout(writeFile,700);renderSync()}}
 
@@ -806,7 +806,7 @@ let B2DIR=null,B2_OK=false;
 function b2Last(){try{return localStorage.getItem('eaenjc_b2last')||''}catch(e){return ''}}
 async function b2Init(){if(!DIR_OK)return;try{B2DIR=await idbGet('b2dir');if(B2DIR)B2_OK=(await B2DIR.queryPermission({mode:'readwrite'}))==='granted'}catch(e){B2DIR=null;B2_OK=false}}
 async function b2Connect(){
- alert("Choisissez le dossier de la deuxième sauvegarde, en dehors de OneDrive.\n\nSur le Mac de la direction : Google Drive → 2. 학교 → 06. 웹앱 데이터 백업 → « 자동 백업 (프로그램) ».");
+ alert(CLOUD?"Choisissez le dossier de la deuxième sauvegarde, en dehors de Google Drive.\n\nSur le Mac de la direction : OneDrive → 02.École Être et Avoir → « 학교 프로그램 자동 백업 ».":"Choisissez le dossier de la deuxième sauvegarde, en dehors de OneDrive.\n\nSur le Mac de la direction : Google Drive → 2. 학교 → 06. 웹앱 데이터 백업 → « 자동 백업 (프로그램) ».");
  try{const h=await window.showDirectoryPicker({id:'eaenjc-backup2',mode:'readwrite'});
   let bad=false;try{await h.getFileHandle('EAenJC_donnees.json');bad=true}catch(e){}
   if(bad){alert("Ce dossier contient un fichier EAenJC_donnees.json : choisissez un dossier vide réservé aux sauvegardes.");return}
