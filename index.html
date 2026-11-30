@@ -230,7 +230,7 @@ let STORAGE_OK=true;
 function load(){try{const s=localStorage.getItem(KEY);if(s)return migrate(JSON.parse(s))}catch(e){STORAGE_OK=false}return defaultDB()}
 let DB=load();
 function saveLocal(){try{localStorage.setItem(KEY,JSON.stringify(DB));STORAGE_OK=true}catch(e){STORAGE_OK=false;toast("Attention : enregistrement impossible dans ce navigateur. Téléchargez une sauvegarde.")}}
-const APP_VERSION='120 (30/11/2026)';
+const APP_VERSION='121 (30/11/2026)';
 let TRY=false,TRY_REAL=null;
 function save(){if(TRY)return;saveLocal();if(CLOUD){SYNC.dirty=true;saveSync();clearTimeout(SYNC.timer);SYNC.timer=setTimeout(cloudPush,800);renderSync();return}if(FH){SYNC.dirty=true;saveSync();clearTimeout(SYNC.timer);SYNC.timer=setTimeout(writeFile,700);renderSync()}}
 
@@ -412,11 +412,25 @@ function mergeObj(b,m,t,pick){
 
 /* photos et documents en ligne : se comportent comme un dossier (même code que le dossier OneDrive) */
 const CL_LIST={},CL_LIST_AT={},CL_Q={};let CL_QT=null;
+async function cloudListNet(dir){try{const r=await cloudCall('list',{dir},30000);CL_LIST[dir]=r.files;CL_LIST_AT[dir]=Date.now();idbSet('cl_list_'+dir,r.files).catch(()=>{})}catch(e){CL_LIST_AT[dir]=Date.now()-90000}return CL_LIST[dir]||{}}
+/* liste des fichiers : on répond tout de suite avec la liste gardée sur l'ordinateur, et on la met à jour en arrière-plan */
 async function cloudList(dir,force){
- if(!force&&CL_LIST[dir]&&Date.now()-CL_LIST_AT[dir]<120000)return CL_LIST[dir];
- try{const r=await cloudCall('list',{dir},30000);CL_LIST[dir]=r.files;CL_LIST_AT[dir]=Date.now()}catch(e){if(!CL_LIST[dir]){const c=await idbGet('cl_list_'+dir).catch(()=>null);CL_LIST[dir]=c||{};CL_LIST_AT[dir]=Date.now()-100000}return CL_LIST[dir]}
- idbSet('cl_list_'+dir,CL_LIST[dir]).catch(()=>{});return CL_LIST[dir];
+ if(force)return cloudListNet(dir);
+ if(!CL_LIST[dir]){const c=await idbGet('cl_list_'+dir).catch(()=>null);if(c){CL_LIST[dir]=c;CL_LIST_AT[dir]=0}else return cloudListNet(dir)}
+ if(Date.now()-(CL_LIST_AT[dir]||0)>120000){CL_LIST_AT[dir]=Date.now();cloudListNet(dir)}
+ return CL_LIST[dir];
 }
+/* toutes les photos sont gardées sur l'ordinateur (environ 25 Ko chacune) : affichage immédiat, même sans internet */
+let CL_PF=false;
+async function cloudPrefetch(){
+ if(!CLOUD||CL_PF||!navigator.onLine)return;CL_PF=true;
+ try{const L=await cloudListNet('photos');const need=[];
+  for(const n of Object.keys(L)){let c=null;try{c=await idbGet('cf:photos/'+n)}catch(e){}if(!c||c.t!==L[n][0])need.push(n)}
+  for(let i=0;i<need.length;i+=40)await Promise.all(need.slice(i,i+40).map(n=>cloudFetch('photos',n).catch(()=>null)));
+  if(need.length){Object.keys(AV).forEach(k=>{if(!AV[k])delete AV[k]});avLoad()}
+ }catch(e){}finally{CL_PF=false}
+}
+setInterval(cloudPrefetch,10*60000);
 function b64ToBlob(b64,mime){const s=atob(b64),u=new Uint8Array(s.length);for(let i=0;i<s.length;i++)u[i]=s.charCodeAt(i);return new Blob([u],{type:mime||''})}
 function blobToB64(b){return new Promise((res,rej)=>{const r=new FileReader();r.onload=()=>res(String(r.result).split(',')[1]||'');r.onerror=()=>rej(r.error);r.readAsDataURL(b)})}
 function mimeOf(n){return /\.pdf$/i.test(n)?'application/pdf':/\.png$/i.test(n)?'image/png':'image/jpeg'}
@@ -467,7 +481,7 @@ async function cloudConnect(code){
  FH=null;await idbSet('fh',null).catch(()=>{});FSTATE='ok';
  PDIR=cloudDir('photos');PDIR_OK=true;Object.keys(AV).forEach(k=>delete AV[k]);
  if(h.rev<0)await cloudPush();else await cloudSync(true);
- render();toast('Cet ordinateur est relié au stockage en ligne');
+ render();toast('Cet ordinateur est relié au stockage en ligne');setTimeout(cloudPrefetch,2000);
 }
 async function cloudDisconnect(){if(!confirm("Débrancher cet ordinateur du stockage en ligne ?\nIl gardera sa copie, mais ne recevra plus les saisies des autres ordinateurs."))return;
  cloudSet(null);FSTATE='none';SYNC={baseRev:null,dirty:false};saveSync();PDIR=null;PDIR_OK=false;Object.keys(AV).forEach(k=>delete AV[k]);render()}
@@ -505,7 +519,7 @@ function syncBanner(){
  return '';
 }
 async function initFile(){
- if(CLOUD){FSTATE='ok';PDIR=cloudDir('photos');PDIR_OK=true;FREADY=true;fileGate();cloudSync(true);return}
+ if(CLOUD){FSTATE='ok';PDIR=cloudDir('photos');PDIR_OK=true;FREADY=true;fileGate();cloudSync(true);setTimeout(cloudPrefetch,3000);return}
  if(!FS_OK)return;
  try{const h=await idbGet('fh');if(h){FH=h;const perm=await h.queryPermission({mode:'readwrite'});
   if(perm==='granted')await openHandle(h,'resume');else{FSTATE='need';render()}}}catch(e){}
