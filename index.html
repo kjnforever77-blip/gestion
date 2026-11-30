@@ -230,7 +230,7 @@ let STORAGE_OK=true;
 function load(){try{const s=localStorage.getItem(KEY);if(s)return migrate(JSON.parse(s))}catch(e){STORAGE_OK=false}return defaultDB()}
 let DB=load();
 function saveLocal(){try{localStorage.setItem(KEY,JSON.stringify(DB));STORAGE_OK=true}catch(e){STORAGE_OK=false;toast("Attention : enregistrement impossible dans ce navigateur. Téléchargez une sauvegarde.")}}
-const APP_VERSION='122 (30/11/2026)';
+const APP_VERSION='123 (30/11/2026)';
 let TRY=false,TRY_REAL=null;
 function save(){if(TRY)return;saveLocal();if(CLOUD){SYNC.dirty=true;saveSync();clearTimeout(SYNC.timer);SYNC.timer=setTimeout(cloudPush,800);renderSync();return}if(FH){SYNC.dirty=true;saveSync();clearTimeout(SYNC.timer);SYNC.timer=setTimeout(writeFile,700);renderSync()}}
 
@@ -829,8 +829,8 @@ function b2Banner(){if(!B2DIR)return '';
  const d=b2Days();if(d!==null&&d>=3)return `<div class="banner">💾 <b>Deuxième sauvegarde : dernière copie il y a ${d} jours.</b> <button class="small" onclick="b2Backup(true).then(render)">Sauvegarder maintenant</button></div>`;return ''}
 function b2Card(){const l=b2Last();
  const st=!DIR_OK?'<span class="muted">Non disponible dans ce navigateur.</span>':!B2DIR?'<b>Non activée sur cet ordinateur.</b>':!B2_OK?'<b>En pause</b> : réautorisation nécessaire.':`<b>Activée</b> sur cet ordinateur (dossier « ${esc(B2DIR.name)} »).`;
- return `<div class="card"><h2 style="margin-top:0">Deuxième sauvegarde (hors OneDrive)</h2>
- <p style="margin-top:0">Si le dossier OneDrive était effacé par erreur, les sauvegardes du sous-dossier « sauvegardes » disparaîtraient avec lui. Cette deuxième copie est enregistrée <b>chaque jour</b> (quand le programme est ouvert sur cet ordinateur) dans un autre dossier, par exemple sur Google Drive. Les 60 dernières copies sont gardées.</p>
+ return `<div class="card"><h2 style="margin-top:0">Deuxième sauvegarde (${CLOUD?'hors Google Drive':'hors OneDrive'})</h2>
+ ${CLOUD?`<p style="margin-top:0">Les données sont gardées sur Google Drive. Cette deuxième copie est enregistrée <b>chaque jour</b> (quand le programme est ouvert sur cet ordinateur) dans un autre endroit, par exemple sur OneDrive (« dossier d'école › EAenJC 두번째 백업 (구글 외) »). Les 60 dernières copies sont gardées.</p>`:`<p style="margin-top:0">Si le dossier OneDrive était effacé par erreur, les sauvegardes du sous-dossier « sauvegardes » disparaîtraient avec lui. Cette deuxième copie est enregistrée <b>chaque jour</b> (quand le programme est ouvert sur cet ordinateur) dans un autre dossier, par exemple sur Google Drive. Les 60 dernières copies sont gardées.</p>`}
  <p>${st}<br>Dernière copie : ${l?`<b>${fmtDate(l)}</b>`:'aucune'}</p>
  <div class="row">${!DIR_OK?'':!B2DIR?'<button class="primary" onclick="b2Connect()">Activer (choisir le dossier)</button>':!B2_OK?'<button class="primary" onclick="b2Auth()">Réautoriser</button>':'<button onclick="b2Backup(true).then(render)">Sauvegarder maintenant</button><button onclick="b2Connect()">Changer de dossier</button><button onclick="b2Forget()">Arrêter</button>'}</div></div>`}
 function bkCard(){
