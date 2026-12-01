@@ -231,7 +231,7 @@ let STORAGE_OK=true;
 function load(){try{const s=localStorage.getItem(KEY);if(s)return migrate(JSON.parse(s))}catch(e){STORAGE_OK=false}return defaultDB()}
 let DB=load();
 function saveLocal(){try{localStorage.setItem(KEY,JSON.stringify(DB));STORAGE_OK=true}catch(e){STORAGE_OK=false;toast("Attention : enregistrement impossible dans ce navigateur. Téléchargez une sauvegarde.")}}
-const APP_VERSION='128 (01/12/2026)';
+const APP_VERSION='129 (01/12/2026)';
 let TRY=false,TRY_REAL=null;
 function save(){if(TRY)return;saveLocal();if(CLOUD){SYNC.dirty=true;saveSync();clearTimeout(SYNC.timer);SYNC.timer=setTimeout(cloudPush,800);renderSync();return}if(FH){SYNC.dirty=true;saveSync();clearTimeout(SYNC.timer);SYNC.timer=setTimeout(writeFile,700);renderSync()}}
 
@@ -1684,7 +1684,7 @@ function bulletinHTML(iid,T){
   const line=(lab,f,bold)=>`<tr><${bold?'th':'td'}>${lab}</${bold?'th':'td'}>${TRIMS.map(t=>`<td class="c">${cell(t,f)}</td>`).join('')}<td></td></tr>`;
   const sm=c.matieres.reduce((s,m)=>s+(+m.max||0),0);
   body=`<table><thead><tr><th>Matières</th>${TRIMS.map(t=>`<th class="c" style="width:95px">${TLABEL[t]}</th>`).join('')}<th class="c" style="width:45px">Sur</th></tr></thead><tbody>${rows}
-  <tr class="sep2"><th>TOTAL</th>${TRIMS.map(t=>`<th class="c">${cell(t,X=>X.res[iid].cnt?fmtN(X.res[iid].tot):'')}</th>`).join('')}<th class="c">${sm}</th></tr>
+  <tr class="sep2"><th>TOTAL</th>${TRIMS.map(t=>`<th class="c">${cell(t,X=>X.res[iid].cnt?fmtN(X.res[iid].tot)+(X.res[iid].max!==sm?` <span style="font-weight:400">/ ${fmtN(X.res[iid].max)}</span>`:''):'')}</th>`).join('')}<th class="c">${sm}</th></tr>
   ${line('Moyenne de l\'élève (/10)',X=>X.res[iid].moy!=null?`<b>${fmtN2(X.res[iid].moy)}</b>`:'',true)}
   ${line('Rang',X=>X.res[iid].rang?`${rangTxt(X.res[iid],e.sexe)} / ${n}`:'')}
   ${line('Moyenne de la classe',X=>X.stats?fmtN2(X.stats.moy):'')}
