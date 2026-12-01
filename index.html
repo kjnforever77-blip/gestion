@@ -231,7 +231,7 @@ let STORAGE_OK=true;
 function load(){try{const s=localStorage.getItem(KEY);if(s)return migrate(JSON.parse(s))}catch(e){STORAGE_OK=false}return defaultDB()}
 let DB=load();
 function saveLocal(){try{localStorage.setItem(KEY,JSON.stringify(DB));STORAGE_OK=true}catch(e){STORAGE_OK=false;toast("Attention : enregistrement impossible dans ce navigateur. Téléchargez une sauvegarde.")}}
-const APP_VERSION='127 (01/12/2026)';
+const APP_VERSION='128 (01/12/2026)';
 let TRY=false,TRY_REAL=null;
 function save(){if(TRY)return;saveLocal();if(CLOUD){SYNC.dirty=true;saveSync();clearTimeout(SYNC.timer);SYNC.timer=setTimeout(cloudPush,800);renderSync();return}if(FH){SYNC.dirty=true;saveSync();clearTimeout(SYNC.timer);SYNC.timer=setTimeout(writeFile,700);renderSync()}}
 
@@ -1667,7 +1667,7 @@ function vBull(){
  <div><div class="row" style="margin-bottom:8px"><span class="muted">Aperçu</span></div><div class="sheet">${bulletinHTML(UI.f.bi,T)}</div></div></div>`:'<div class="card">Aucun élève inscrit dans cette classe.</div>'}`;
 }
 function pageHeader(sc,a,big){const lg=logoSrc();return `<div class="hdr" style="align-items:center"><div style="display:flex;align-items:center;gap:4mm">${lg?`<img src="${lg}" alt="" style="height:${big?24:17}mm;width:auto">`:''}<div><b style="font-size:${big?19:16}px">${esc(sc.nom)}</b>${sc.devise?'<br><i>'+esc(sc.devise)+'</i>':''}${sc.arrete?'<br><span class="small">'+esc(sc.arrete)+'</span>':''}<br><span class="small">${esc(sc.adresse||'')}${sc.tel?' · Tél. : '+esc(sc.tel):''}</span></div></div><div style="text-align:right;white-space:nowrap">Année scolaire<br><b style="font-size:14px">${esc(a)}</b></div></div>`}
-function infoBlock(e,c,n){return `<table class="info" style="margin-bottom:8px"><tr><td>Nom et prénoms : <b>${esc(fullName(e))}</b></td><td>Matricule : <b>${esc(e.matricule)}</b></td></tr><tr><td>Né(e) le : ${fmtDate(e.dateNaiss)||'..........'} à ${esc(e.lieuNaiss||'..........')}</td><td>Sexe : ${esc(e.sexe)}</td></tr><tr><td>Classe : <b>${esc(c.nom)}</b> &nbsp;&nbsp; Effectif : ${n}</td><td>Enseignant(e) : ${esc(c.enseignant||'')}</td></tr></table>`}
+function infoBlock(e,c,n){return `<table class="info" style="margin-bottom:8px"><tr><td>Nom et prénoms : <b>${esc(fullName(e))}</b></td><td>Matricule : <b>${esc(e.matricule)}</b></td></tr><tr><td>Né(e) le : ${fmtDate(e.dateNaiss)||'..........'} à ${esc(e.lieuNaiss||'..........')}</td><td>Sexe : ${esc(e.sexe)}</td></tr><tr><td>Classe : <b>${esc(c.nom)}</b> &nbsp;&nbsp; Effectif : ${n}</td><td></td></tr></table>`}
 /* Signature du directeur de l'école concernée (les deux directeurs sont des hommes) */
 function dirName(ec){return ec&&S().ecoles[ec]?S().ecoles[ec].directeur||'':''}
 function dirSig(ec){const n=dirName(ec);return `Le Directeur${n?`<br><b>${esc(n)}</b>`:''}`}
