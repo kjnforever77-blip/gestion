@@ -97,7 +97,8 @@ table.data tfoot td{font-weight:700;border-top:2px solid var(--line)}
 .pg{color:#000;background:#fff;font-family:"Times New Roman",Times,serif;font-size:12.5px;line-height:1.35}
 #print .pg{page-break-after:always;break-after:page}
 #print .pg:last-child{page-break-after:auto;break-after:auto}
-.pg table{border-collapse:collapse;width:100%}
+.pg table{border-collapse:collapse;width:calc(100% - 2px);margin-left:1px;margin-right:1px}
+.pg.bul th,.pg.bul td{padding:2.5px 6px}.pg.bul.dense{font-size:11.5px}.pg.bul.dense th,.pg.bul.dense td{padding:1.5px 6px}.pg.bul .title{margin:4px 0 6px}
 .pg th,.pg td{border:1px solid #000;padding:4px 6px;text-align:left}
 .pg th{font-weight:bold}
 .pg .c{text-align:center}
@@ -230,7 +231,7 @@ let STORAGE_OK=true;
 function load(){try{const s=localStorage.getItem(KEY);if(s)return migrate(JSON.parse(s))}catch(e){STORAGE_OK=false}return defaultDB()}
 let DB=load();
 function saveLocal(){try{localStorage.setItem(KEY,JSON.stringify(DB));STORAGE_OK=true}catch(e){STORAGE_OK=false;toast("Attention : enregistrement impossible dans ce navigateur. Téléchargez une sauvegarde.")}}
-const APP_VERSION='126 (30/11/2026)';
+const APP_VERSION='127 (01/12/2026)';
 let TRY=false,TRY_REAL=null;
 function save(){if(TRY)return;saveLocal();if(CLOUD){SYNC.dirty=true;saveSync();clearTimeout(SYNC.timer);SYNC.timer=setTimeout(cloudPush,800);renderSync();return}if(FH){SYNC.dirty=true;saveSync();clearTimeout(SYNC.timer);SYNC.timer=setTimeout(writeFile,700);renderSync()}}
 
@@ -1700,7 +1701,7 @@ function bulletinHTML(iid,T){
   if(T==='T3')body+=`<p style="margin:8px 0 0"><b>Décision :</b> ${esc(decisionLabel(i.decision||'Admis(e)',c))}</p>`;
  }
  body+=`<table style="margin-top:8px"><tr><td style="width:28%">Absences : ${esc(evv.abs||'0')}</td><td style="height:48px;vertical-align:top">Appréciation de l'enseignant(e) : ${esc(evv.appr||'')}</td></tr></table>`;
- return `<div class="pg">${pageHeader(sc,a)}<div class="title">Bulletin ${c.ecole==='primaire'?'de notes':"d'évaluation"} — ${TLABEL[T]}</div>${infoBlock(e,c,n)}${body}${signBlock(c.ecole)}</div>`;
+ return `<div class="pg bul${c.matieres.length>14?' dense':''}">${pageHeader(sc,a)}<div class="title">Bulletin ${c.ecole==='primaire'?'de notes':"d'évaluation"} — ${TLABEL[T]}</div>${infoBlock(e,c,n)}${body}${signBlock(c.ecole)}</div>`;
 }
 
 /* ---------- Documents imprimables ---------- */
