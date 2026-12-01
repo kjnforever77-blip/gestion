@@ -232,7 +232,7 @@ let STORAGE_OK=true;
 function load(){try{const s=localStorage.getItem(KEY);if(s)return migrate(JSON.parse(s))}catch(e){STORAGE_OK=false}return defaultDB()}
 let DB=load();
 function saveLocal(){try{localStorage.setItem(KEY,JSON.stringify(DB));STORAGE_OK=true}catch(e){STORAGE_OK=false;toast("Attention : enregistrement impossible dans ce navigateur. Téléchargez une sauvegarde.")}}
-const APP_VERSION='131 (01/12/2026)';
+const APP_VERSION='132 (01/12/2026)';
 let TRY=false,TRY_REAL=null;
 function save(){if(TRY)return;saveLocal();if(CLOUD){SYNC.dirty=true;saveSync();clearTimeout(SYNC.timer);SYNC.timer=setTimeout(cloudPush,800);renderSync();return}if(FH){SYNC.dirty=true;saveSync();clearTimeout(SYNC.timer);SYNC.timer=setTimeout(writeFile,700);renderSync()}}
 
@@ -1762,7 +1762,10 @@ function certAuto(eid){const e=elv(eid),i=inscOf(eid),c=i?cls(i.classeId):null;i
  const cnt={};all.forEach(x=>{const n=cls(x.classeId)?.niveau;if(n)cnt[n]=(cnt[n]||0)+1});
  const red=Object.keys(cnt).filter(n=>cnt[n]>1),extra=Object.values(cnt).reduce((s,v)=>s+Math.max(0,v-1),0);
  const L=c.ecole==='maternelle'?NIV_MAT:NIV_PRI,ix=L.indexOf(c.niveau);
- const nx=NEXT[c.niveau];const passage=i.decision==='Redouble'?`redoubler le ${c.niveau}`:i.decision==='Admis(e)'?(nx?`passer en classe supérieure (${nx})`:'fin de cycle'):'';
+ const nx=NEXT[c.niveau];
+ /* décision choisie ; sinon, une fois la 3e composition saisie, la proposition automatique */
+ let dec=i.decision||'';if(!dec){if(c.ecole==='primaire'){const r=annualResults(c.id,i.annee).res[i.id];if(r&&r.tri&&r.tri[2]!=null)dec=proposition(i,r)}else if(Object.keys(evGet(i.id,'T3').n||{}).length)dec='Admis(e)'}
+ const passage=dec==='Redouble'?`redoubler le ${c.niveau}`:dec==='Admis(e)'?(nx?`passer en classe supérieure (${nx})`:'fin de cycle'):'';
  return {all,red,scol:ix>=0?String(ix+1+extra):'',passage,motif:e.motifDepart||'',dateSortie:e.dateSortie||'',dest:e.ecoleDest||'',depuis:e.dateEntree||(all.map(x=>x.date).filter(Boolean).sort()[0])||''};
 }
 function certificatHTML(eid,num,kind,o){
@@ -2118,10 +2121,10 @@ function vFin(){if(ARCH())return `<h1>Fin d'année</h1><div class="card">Année 
   const rows=L.map(i=>{const e=elv(i.eleveId),r=A[i.id];return `<tr><td><b>${esc(fullName(e))}</b></td>${c.ecole==='primaire'?`${r.tri.map(x=>`<td class="num">${fmtN2(x)}</td>`).join('')}<td class="num"><b>${fmtN2(r.moy)}</b></td><td>${rangTxt(r,e.sexe)}</td>`:'<td colspan="5" class="muted">maternelle — pas de moyenne</td>'}<td class="muted">${esc(proposition(i,r))}</td><td><select onchange="ins('${i.id}').decision=this.value;save()">${opts([['','—'],...DECISIONS],i.decision)}</select></td></tr>`}).join('');
   return `<div class="card" style="padding:0;overflow:auto"><div style="padding:10px 14px"><b>${esc(c.nom)}</b> <span class="muted">· ${L.length} élève(s) · les admis passent en ${esc(NEXT[c.niveau]||'— fin de cycle (sortie)')}</span></div><table class="data"><thead><tr><th>Élève</th><th class="num">T1</th><th class="num">T2</th><th class="num">T3</th><th class="num">Annuelle</th><th>Rang</th><th>Proposition</th><th>Décision du conseil des maîtres</th></tr></thead><tbody>${rows}</tbody></table></div>`}).join('');
  return `<h1>Fin d'année ${esc(a)} → passage en ${esc(n)}</h1>
- <div class="card"><ol class="steps" style="margin-top:0"><li>Vérifiez les décisions. Proposition automatique : moyenne annuelle ≥ ${fmtN(S().seuil)}/10 → Admis(e), sinon Redouble (modifiable dans Paramètres).</li>
+ <div class="card"><ol class="steps" style="margin-top:0"><li>Vérifiez les décisions. Proposition automatique : moyenne annuelle ≥ ${fmtN(S().seuil)}/10 → Admis(e), sinon Redouble. Ne changez la « Décision du conseil des maîtres » que pour les élèves dont la décision diffère de la proposition (ou pour un abandon, un transfert, une exclusion) : si elle reste vide, c'est la proposition qui s'applique.</li>
  <li>Cliquez sur « Passer à ${esc(n)} » : l'année suivante s'ouvre. Les élèves ne sont pas inscrits automatiquement : ils apparaissent dans « Inscrire un élève » (liste des anciens élèves à réinscrire) avec leur nouvelle classe — classe supérieure pour les admis (GS → CP1, avec un nouveau numéro P), même classe pour les redoublants. On les inscrit d'un clic quand les parents viennent. Les CM2 admis passent au statut « Sorti (fin de cycle) ». Ce qui reste impayé est reporté en arriéré.</li>
  <li>Une sauvegarde de l'année ${esc(a)} est téléchargée automatiquement avant le passage. Les données de ${esc(a)} restent consultables (Paramètres → année scolaire).</li></ol>
- <div class="row"><button onclick="applyPropositions()">Remplir les décisions vides avec les propositions</button><button class="primary" onclick="doPassage()">Passer à l'année ${esc(n)}</button></div></div>${blocks||'<div class="card">Aucune inscription cette année.</div>'}`;
+ <div class="row"><button class="primary" onclick="doPassage()">Passer à l'année ${esc(n)}</button></div></div>${blocks||'<div class="card">Aucune inscription cette année.</div>'}`;
 }
 function applyPropositions(){if(noArch())return;
  let k=0;sortedClasses().forEach(c=>{const A=c.ecole==='primaire'?annualResults(c.id).res:{};classInscs(c.id).forEach(i=>{if(!i.decision){const p=proposition(i,A[i.id]);if(p){i.decision=p;k++}}})});
