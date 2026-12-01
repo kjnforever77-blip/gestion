@@ -232,7 +232,7 @@ let STORAGE_OK=true;
 function load(){try{const s=localStorage.getItem(KEY);if(s)return migrate(JSON.parse(s))}catch(e){STORAGE_OK=false}return defaultDB()}
 let DB=load();
 function saveLocal(){try{localStorage.setItem(KEY,JSON.stringify(DB));STORAGE_OK=true}catch(e){STORAGE_OK=false;toast("Attention : enregistrement impossible dans ce navigateur. Téléchargez une sauvegarde.")}}
-const APP_VERSION='130 (01/12/2026)';
+const APP_VERSION='131 (01/12/2026)';
 let TRY=false,TRY_REAL=null;
 function save(){if(TRY)return;saveLocal();if(CLOUD){SYNC.dirty=true;saveSync();clearTimeout(SYNC.timer);SYNC.timer=setTimeout(cloudPush,800);renderSync();return}if(FH){SYNC.dirty=true;saveSync();clearTimeout(SYNC.timer);SYNC.timer=setTimeout(writeFile,700);renderSync()}}
 
@@ -2131,12 +2131,13 @@ function doPassage(){if(noArch())return;
  const a=S().annee,n=nextYear(a),L=yearInscs(a);
  if(!L.length){alert('Aucune inscription cette année.');return}
  const sans=L.filter(i=>!i.decision).length;
- if(!confirm(`Passer de ${a} à ${n} ?${sans?`\n\nAttention : ${sans} élève(s) sans décision : ils seront proposés dans la classe supérieure.`:''}\n\nUne sauvegarde sera d'abord téléchargée.`))return;
+ if(!confirm(`Passer de ${a} à ${n} ?${sans?`\n\n${sans} élève(s) sans décision choisie : la proposition automatique sera appliquée (moyenne ≥ ${fmtN(S().seuil)} : admis(e), sinon redouble).`:''}\n\nUne sauvegarde sera d'abord téléchargée.`))return;
  downloadBackup();
  let nb=0,sortis=0;const manque=new Set();
  let arrT=0;
  arrInscs(a).forEach(i=>{const e=elv(i.eleveId),r=reste(i);if(e&&r>0){e.arriereEnAttente=(+e.arriereEnAttente||0)+r;arrT+=r}});
- L.forEach(i=>{const e=elv(i.eleveId),c=cls(i.classeId);if(!e||!c||inscOf(e.id,n))return;const d=i.decision;const r=reste(i);if(r>0){e.arriereEnAttente=(+e.arriereEnAttente||0)+r;arrT+=r}
+ const AR={};L.forEach(i=>{const c=cls(i.classeId);if(c&&c.ecole==='primaire'&&!AR[c.id])AR[c.id]=annualResults(c.id,a).res});
+ L.forEach(i=>{const e=elv(i.eleveId),c=cls(i.classeId);if(!e||!c||inscOf(e.id,n))return;if(!i.decision){const pr=proposition(i,(AR[c.id]||{})[i.id]);if(pr)i.decision=pr}const d=i.decision;const r=reste(i);if(r>0){e.arriereEnAttente=(+e.arriereEnAttente||0)+r;arrT+=r}
   if(d==='Admis(e)'){const nx=NEXT[c.niveau];if(!nx){e.statut='Sorti (fin de cycle)';sortis++;return}if(!findClassByNiveau(nx))manque.add(nx);e.niveauPrevu=nx;nb++}
   else if(d==='Redouble'){e.niveauPrevu=c.niveau;nb++}
   else if(d==='Abandon')e.statut='Abandon';else if(d==='Transféré(e)')e.statut='Transféré';else if(d==='Exclu(e)')e.statut='Exclu';
