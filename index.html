@@ -232,7 +232,7 @@ let STORAGE_OK=true;
 function load(){try{const s=localStorage.getItem(KEY);if(s)return migrate(JSON.parse(s))}catch(e){STORAGE_OK=false}return defaultDB()}
 let DB=load();
 function saveLocal(){try{localStorage.setItem(KEY,JSON.stringify(DB));STORAGE_OK=true}catch(e){STORAGE_OK=false;toast("Attention : enregistrement impossible dans ce navigateur. Téléchargez une sauvegarde.")}}
-const APP_VERSION='134 (02/12/2026)';
+const APP_VERSION='135 (02/12/2026)';
 let TRY=false,TRY_REAL=null;
 function save(){if(TRY)return;saveLocal();if(CLOUD){SYNC.dirty=true;saveSync();clearTimeout(SYNC.timer);SYNC.timer=setTimeout(cloudPush,800);renderSync();return}if(FH){SYNC.dirty=true;saveSync();clearTimeout(SYNC.timer);SYNC.timer=setTimeout(writeFile,700);renderSync()}}
 
@@ -1347,8 +1347,8 @@ function formInscription(iid,eid,presetCid){if(noArch())return;
 function autoType(){const e=fval('f_e');const t=document.getElementById('f_type');if(t&&e)t.value=typeFor(e,fval('f_cl'));const b=document.getElementById('f_ibour');if(b&&e&&!b.dataset.touched)b.checked=!!elv(e)?.boursier}
 function feesOf(){const box=document.getElementById('f_fees_sum');const cid=fval('f_cl'),c=cls(cid);if(!c)return null;const i=box&&box.dataset.iid?ins(box.dataset.iid):null;return (i&&cid===box.dataset.cid0)?Object.assign(zeroFrais(),i.frais||{}):Object.assign(zeroFrais(),c.frais||{})}
 function feesSum(){const box=document.getElementById('f_fees_sum');if(!box)return;const c=cls(fval('f_cl')),fr=feesOf();if(!c||!fr){box.innerHTML='<span class="muted">Choisissez une classe pour voir les frais.</span>';return}
- const rem=+fval('f_rem')||0,arr=+fval('f_arr')||0,tot=RUB().reduce((s,r)=>s+(+fr[r.k]||0),0);
- box.innerHTML=`<div style="font-weight:600;margin-bottom:6px">Frais de la classe ${esc(c.nom)}</div><div>${RUB().filter(r=>+fr[r.k]).map(r=>`${esc(r.l)} ${fcfa(fr[r.k])}`).join(' · ')||'—'} → total <b>${fcfa(tot)}</b></div>${rem?`<div>Réduction : ${fcfa(rem)} → <b>à payer ${fcfa(Math.max(0,tot-rem))}</b></div>`:''}${arr?`<div class="muted">Arriéré des années passées (à part, reçus série A) : ${fcfa(arr)}</div>`:''}`}
+ const rem=+fval('f_rem')||0,arr=+fval('f_arr')||0,RS=RUB().filter(r=>!r.ext),RE=RUB().filter(r=>r.ext&&+fr[r.k]),tot=RS.reduce((s,r)=>s+(+fr[r.k]||0),0),te=RE.reduce((s,r)=>s+(+fr[r.k]||0),0),net=Math.max(0,tot-rem);
+ box.innerHTML=`<div style="font-weight:600;margin-bottom:6px">Frais de la classe ${esc(c.nom)}</div><div>Frais de l'école : ${RS.filter(r=>+fr[r.k]).map(r=>`${esc(r.l)} ${fcfa(fr[r.k])}`).join(' · ')||'—'} → total <b>${fcfa(tot)}</b></div>${rem?`<div>Réduction : ${fcfa(rem)} → <b>à payer à l'école ${fcfa(net)}</b></div>`:''}${te?`<div>${RE.map(r=>`${esc(r.l)} ${fcfa(fr[r.k])}`).join(' · ')} <span class="muted">(à part, pour l'association des parents — pas une recette de l'école)</span></div><div style="margin-top:4px">Total à verser par les parents : <b>${fcfa(net+te)}</b></div>`:''}${arr?`<div class="muted">Arriéré des années passées (à part, reçus série A) : ${fcfa(arr)}</div>`:''}`}
 function prefillFees(){feesSum()}
 function saveInscription(id){if(noArch())return;if(id&&ins(id)&&ins(id).annee!==DB.settings.annee){alert('Inscription d\'une année archivée : modification impossible.');return}
  const eid=fval('f_e'),cid=fval('f_cl');if(!eid){alert('Choisissez un élève.');return}if(!cid){alert('Choisissez une classe.');return}
