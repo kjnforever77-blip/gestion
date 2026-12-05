@@ -233,7 +233,7 @@ let STORAGE_OK=true;
 function load(){try{const s=localStorage.getItem(KEY);if(s)return migrate(JSON.parse(s))}catch(e){STORAGE_OK=false}return defaultDB()}
 let DB=load();
 function saveLocal(){try{localStorage.setItem(KEY,JSON.stringify(DB));STORAGE_OK=true}catch(e){STORAGE_OK=false;toast("Attention : enregistrement impossible dans ce navigateur. Téléchargez une sauvegarde.")}}
-const APP_VERSION='139 (05/12/2026)';
+const APP_VERSION='140 (05/12/2026)';
 let TRY=false,TRY_REAL=null;
 function save(){if(TRY)return;saveLocal();if(CLOUD){SYNC.dirty=true;saveSync();clearTimeout(SYNC.timer);SYNC.timer=setTimeout(cloudPush,800);renderSync();return}if(FH){SYNC.dirty=true;saveSync();clearTimeout(SYNC.timer);SYNC.timer=setTimeout(writeFile,700);renderSync()}}
 
@@ -1881,7 +1881,7 @@ function nfDefault(ec){
  sortedClasses().filter(c=>(c.ecole||'primaire')===ec).forEach(c=>{if(seen[c.niveau])return;seen[c.niveau]=1;const f={};K.forEach(k=>f[k]=+(c.frais||{})[k]||0);rows.push({niv:c.niveau,f})});
  return {annee:nextYear(S().annee),date:'',cat:'2',arrete:true,rubs:K,rows,
   tr:[{l:'1re tranche',e:"À l'inscription",m:''},{l:'2e tranche',e:'',m:''},{l:'3e tranche',e:'',m:''}],
-  reinsc:'',insc:'',rentree:'',ape:true,tenue:false,fond:true,fondNom:'PARK Sohyun',note:''};
+  reinsc:'',insc:'',rentree:'',ape:true,tenue:false,fond:false,fondNom:'PARK Sohyun',note:''};
 }
 function nfGet(ec){S().noteFrais=S().noteFrais||{};const o=S().noteFrais[ec];if(!o)return nfDefault(ec);
  const d=nfDefault(ec);const r=Object.assign(d,JSON.parse(JSON.stringify(o)));
@@ -1922,7 +1922,7 @@ function noteFraisHTML(ec,o){
  ${H('Rappels importants')}<ol style="margin:0 0 2mm;padding-left:7mm">${rap.map(x=>`<li style="margin-bottom:1mm">${x}</li>`).join('')}</ol>
  ${cal.length?H('Calendrier')+`<ul style="margin:0 0 2mm;padding-left:7mm">${cal.map(x=>`<li>${x}</li>`).join('')}</ul>`:''}
  ${P('Nous vous remercions de la confiance que vous accordez à notre établissement et restons à votre disposition pour toute information complémentaire.')}
- <div style="display:flex;justify-content:space-around;margin-top:8mm;break-inside:avoid;page-break-inside:avoid"><div style="text-align:center;min-width:60mm">Le Directeur${dir?`<br><b>${esc(dir)}</b>`:''}<br><br><br><br></div>${o.fond?`<div style="text-align:center;min-width:60mm">La Fondatrice${o.fondNom?`<br><b>${esc(o.fondNom)}</b>`:''}<br><br><br><br></div>`:''}</div>
+ <div style="display:flex;justify-content:${o.fond?'space-around':'flex-end'};margin-top:8mm;break-inside:avoid;page-break-inside:avoid"><div style="text-align:center;min-width:60mm">Le Directeur${dir?`<br><b>${esc(dir)}</b>`:''}<br><br><br><br></div>${o.fond?`<div style="text-align:center;min-width:60mm">La Fondatrice${o.fondNom?`<br><b>${esc(o.fondNom)}</b>`:''}<br><br><br><br></div>`:''}</div>
  </div>`;
 }
 function formNoteFrais(ec){_nfEc=ec==='maternelle'?'maternelle':'primaire';_nf=nfGet(_nfEc);renderNoteFrais()}
@@ -1942,7 +1942,7 @@ function renderNoteFrais(){
  <h4 style="margin:12px 0 6px">Calendrier</h4><div class="row">${'<div class="field"><label>Réinscriptions (anciens élèves)</label>'+I('reinsc',o.reinsc,'text','220px')+'</div>'}${'<div class="field"><label>Inscriptions (nouveaux élèves)</label>'+I('insc',o.insc,'text','220px')+'</div>'}${'<div class="field"><label>Rentrée scolaire</label>'+I('rentree',o.rentree,'text','180px')+'</div>'}</div>
  <h4 style="margin:12px 0 6px">Rappels et signatures</h4>${C('ape',o.ape,'Rappel : cotisation APE gérée par l\'APE, non comprise')}${C('tenue',o.tenue,'Rappel : tenue scolaire non comprise')}
  <div class="field"><label>Autre rappel (facultatif)</label>${I('note',o.note)}</div>
- <div class="row" style="align-items:center">${C('fond',o.fond,'Signature de la Fondatrice')}<div class="field"><label>Nom de la Fondatrice</label>${I('fondNom',o.fondNom,'text','200px')}</div></div>
+ <div class="row" style="align-items:center">${C('fond',o.fond,'Ajouter aussi la signature de la Fondatrice (sinon : Directeur seul)')}<div class="field"><label>Nom de la Fondatrice</label>${I('fondNom',o.fondNom,'text','200px')}</div></div>
  <div id="nf_pv" style="margin-top:12px;background:#eef0f3;border-radius:8px;padding:12px;max-height:55vh;overflow:auto"></div>
  <div class="actions"><button style="margin-right:auto" onclick="if(confirm('Revenir aux montants actuels des classes et effacer les dates saisies ?')){_nf=nfDefault(_nfEc);renderNoteFrais()}">Réinitialiser</button><button onclick="closeModal()">Fermer</button><button onclick="nfSave()">Enregistrer</button><button class="primary" onclick="nfSave(true)">🖨 Aperçu et impression</button></div>`,true);nfPreview()}
 function nfSave(pr){S().noteFrais=S().noteFrais||{};S().noteFrais[_nfEc]=JSON.parse(JSON.stringify(_nf));save();const h=noteFraisHTML(_nfEc,_nf);if(pr){closeModal();printDoc(h,'Note frais')}else toast('Note enregistrée')}
