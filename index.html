@@ -233,7 +233,7 @@ let STORAGE_OK=true;
 function load(){try{const s=localStorage.getItem(KEY);if(s)return migrate(JSON.parse(s))}catch(e){STORAGE_OK=false}return defaultDB()}
 let DB=load();
 function saveLocal(){try{localStorage.setItem(KEY,JSON.stringify(DB));STORAGE_OK=true}catch(e){STORAGE_OK=false;toast("Attention : enregistrement impossible dans ce navigateur. Téléchargez une sauvegarde.")}}
-const APP_VERSION='138 (03/12/2026)';
+const APP_VERSION='139 (05/12/2026)';
 let TRY=false,TRY_REAL=null;
 function save(){if(TRY)return;saveLocal();if(CLOUD){SYNC.dirty=true;saveSync();clearTimeout(SYNC.timer);SYNC.timer=setTimeout(cloudPush,800);renderSync();return}if(FH){SYNC.dirty=true;saveSync();clearTimeout(SYNC.timer);SYNC.timer=setTimeout(writeFile,700);renderSync()}}
 
@@ -1870,6 +1870,82 @@ function ficheHTML(eid){
  <table style="margin-top:4mm"><thead><tr><th colspan="8" style="text-align:left;text-transform:uppercase;letter-spacing:.5px;font-size:11px;padding:4px 6px;border-bottom:1.5px solid #000">Parcours scolaire et résultats (moyenne / rang)</th></tr><tr><th>Année</th><th>Classe</th><th>Inscrit le</th><th class="c">1ère compo.</th><th class="c">2ème compo.</th><th class="c">3ème compo.</th><th class="c">Année</th><th>Décision</th></tr></thead><tbody>${hist||'<tr><td colspan="8">—</td></tr>'}</tbody></table>
  <div style="display:flex;justify-content:space-between;margin-top:10mm"><div></div><div style="text-align:center;min-width:70mm">Fait à ${esc(S().ville||'Bobo-Dioulasso')}, le ${fmtDate(today())}<br><br>${dirSig(c&&c.ecole)}<br><br><br><br></div></div></div>`;
 }
+/* ---------- Note d'information aux parents : frais de scolarité (année à venir) ----------
+   Les montants saisis ici servent seulement à la note : ils ne changent pas les frais des classes. */
+let _nf=null,_nfEc='primaire';
+const NF_LBL={scolarite:'Frais de scolarité',gouter:'Goûter',livres:"Manuels scolaires (fournis par l'école au prix coûtant)"};
+function nfLbl(k){return NF_LBL[k]||(RUB().find(r=>r.k===k)||{}).l||k}
+function nfRubs(ec){const CL=sortedClasses().filter(c=>(c.ecole||'primaire')===ec);return RUB().filter(r=>!r.ext&&(r.k==='scolarite'||CL.some(c=>+(c.frais||{})[r.k]))).map(r=>r.k)}
+function nfDefault(ec){
+ const K=nfRubs(ec),seen={},rows=[];
+ sortedClasses().filter(c=>(c.ecole||'primaire')===ec).forEach(c=>{if(seen[c.niveau])return;seen[c.niveau]=1;const f={};K.forEach(k=>f[k]=+(c.frais||{})[k]||0);rows.push({niv:c.niveau,f})});
+ return {annee:nextYear(S().annee),date:'',cat:'2',arrete:true,rubs:K,rows,
+  tr:[{l:'1re tranche',e:"À l'inscription",m:''},{l:'2e tranche',e:'',m:''},{l:'3e tranche',e:'',m:''}],
+  reinsc:'',insc:'',rentree:'',ape:true,tenue:false,fond:true,fondNom:'PARK Sohyun',note:''};
+}
+function nfGet(ec){S().noteFrais=S().noteFrais||{};const o=S().noteFrais[ec];if(!o)return nfDefault(ec);
+ const d=nfDefault(ec);const r=Object.assign(d,JSON.parse(JSON.stringify(o)));
+ /* niveaux ou rubriques ajoutés depuis : compléter avec les montants actuels des classes */
+ const K=nfRubs(ec);K.forEach(k=>{if(!r.rubs.includes(k))r.rubs.push(k)});
+ nfDefault(ec).rows.forEach(x=>{const y=r.rows.find(z=>z.niv===x.niv);if(!y)r.rows.push(x);else r.rubs.forEach(k=>{if(y.f[k]==null)y.f[k]=x.f[k]||0})});
+ r.rows=r.rows.filter(x=>nfDefault(ec).rows.some(z=>z.niv===x.niv));return r}
+function nfTot(f,K){return K.reduce((s,k)=>s+(+f[k]||0),0)}
+/* regroupe les niveaux consécutifs aux montants identiques : CP1 – CP2 */
+function nfGroups(o){const G=[];o.rows.forEach(x=>{const sig=o.rubs.map(k=>+x.f[k]||0).join('|'),g=G[G.length-1];if(g&&g.sig===sig)g.niv.push(x.niv);else G.push({sig,niv:[x.niv],f:x.f})});return G}
+function noteFraisHTML(ec,o){
+ ec=ec==='maternelle'?'maternelle':'primaire';o=o||nfGet(ec);const sc=S().ecoles[ec],lg=logoSrc(),mat=ec==='maternelle';
+ const ceb=sc.ceb||"Circonscription d'Éducation de Base de Bobo 2",dir=dirName(ec),nm=String(sc.nom||''),kE=nm.search(/\s«?\s*Être\s/),full=kE>0?nm:nm+' « Être et Avoir en Jésus-Christ »';
+ const K=o.rubs.filter(k=>o.rows.some(x=>+x.f[k])),G=nfGroups(o),one=G.length===1;
+ const B=x=>x?esc(x):'....................';
+ let fees;
+ if(one){const f=G[0].f;fees=`<table style="margin:2mm 0 4mm"><thead><tr><th>Désignation</th><th class="r" style="width:45mm">Montant annuel (FCFA)</th></tr></thead><tbody>${K.map(k=>`<tr><td>${esc(nfLbl(k))}</td><td class="r">${fcfa(f[k]).replace(/ F$/,'')}</td></tr>`).join('')}${K.length>1?`<tr><td><b>Total</b></td><td class="r"><b>${fcfa(nfTot(f,K)).replace(/ F$/,'')}</b></td></tr>`:''}</tbody></table>`}
+ else{fees=`<table style="margin:2mm 0 4mm"><thead><tr><th>Classe</th>${K.map(k=>`<th class="r">${esc(nfLbl(k))}</th>`).join('')}${K.length>1?'<th class="r">Total</th>':''}</tr></thead><tbody>${G.map(g=>`<tr><td>${esc(g.niv.length>1?g.niv[0]+' – '+g.niv[g.niv.length-1]:g.niv[0])}</td>${K.map(k=>`<td class="r">${fcfa(g.f[k]).replace(/ F$/,'')}</td>`).join('')}${K.length>1?`<td class="r"><b>${fcfa(nfTot(g.f,K)).replace(/ F$/,'')}</b></td>`:''}</tr>`).join('')}</tbody></table><div class="small" style="margin:-2mm 0 3mm">Montants annuels en FCFA.</div>`}
+ const T=o.tr.filter(t=>(t.l||'').trim()||(t.e||'').trim()||+t.m);
+ const comp=mat?`l'enseignement et l'éveil des enfants, les évaluations${K.includes('gouter')?', le goûter quotidien':''}${K.includes('livres')?' et les manuels scolaires':''}`:`l'enseignement et les évaluations${K.includes('livres')?', ainsi que les manuels scolaires':''}`;
+ const rap=['L\'inscription pour l\'année '+esc(o.annee)+' n\'est possible qu\'après le règlement de tout reliquat des années précédentes.','Chaque paiement donne lieu à la délivrance d\'un reçu. Veuillez le conserver.'];
+ if(o.ape)rap.push('La cotisation de l\'Association des Parents d\'Élèves (APE) est collectée et gérée par l\'APE ; elle n\'est pas comprise dans les frais ci-dessus.');
+ if(o.tenue)rap.push('La tenue scolaire n\'est pas comprise dans les frais ci-dessus.');
+ if((o.note||'').trim())rap.push(esc(o.note.trim()));
+ const cal=[o.reinsc?`Réinscriptions des anciens élèves : ${esc(o.reinsc)}`:'',o.insc?`Inscriptions des nouveaux élèves : ${esc(o.insc)}`:'',o.rentree?`Rentrée scolaire : ${esc(o.rentree)}`:''].filter(Boolean);
+ const P=t=>`<p style="text-align:justify;margin:0 0 3mm">${t}</p>`,H=t=>`<div style="font-weight:bold;margin:4mm 0 1.5mm">${t}</div>`;
+ return `<div class="pg" style="font-size:13.5px;line-height:1.45">
+ <div style="display:flex;justify-content:space-between;gap:8mm;font-size:12px;text-transform:uppercase;line-height:1.4;margin-bottom:4mm"><div style="text-align:center">Région des Hauts-Bassins<br>${esc(ceb)}<br>***********</div><div style="text-align:center">Burkina Faso<br><span style="text-transform:none"><i>La Patrie ou la Mort, nous Vaincrons</i></span></div></div>
+ <div style="display:grid;grid-template-columns:28mm 1fr 6mm;align-items:center;border-bottom:2px solid #000;padding-bottom:8px"><div>${lg?`<img src="${lg}" alt="" style="height:20mm;width:auto;display:block">`:''}</div><div style="text-align:center">${kE>0?`<b style="font-size:18px">${esc(nm.slice(0,kE))}</b><br><b style="font-size:17px">${esc(nm.slice(kE+1))}</b>`:`<b style="font-size:18px">${esc(nm)}</b><br><b style="font-size:17px">« Être et Avoir en Jésus-Christ »</b>`}<br><span style="font-size:12px">${[sc.arrete,sc.adresse,sc.tel?'Tél. : '+sc.tel:''].filter(Boolean).map(esc).join(' · ')}</span></div><div></div></div>
+ <div style="text-align:right;margin:3mm 0 4mm">${esc(S().ville||'Bobo-Dioulasso')}, le ${B(o.date?fmtDate(o.date):'')}</div>
+ <div style="text-align:center;margin-bottom:5mm"><div style="font-size:17px;font-weight:bold;text-transform:uppercase;letter-spacing:.5px">Note d'information aux parents d'élèves</div><div style="font-size:15px;font-weight:bold">Frais de scolarité — Année scolaire ${esc(o.annee)}</div></div>
+ ${P('Chers parents,')}
+ ${P(`La direction de l'${esc(full)} a l'honneur de vous communiquer les frais de scolarité applicables pour l'année scolaire ${esc(o.annee)}.`)}
+ ${o.arrete?P(`Notre établissement est classé en <b>catégorie ${esc(o.cat||'....')}</b>. Les frais ci-dessous sont fixés conformément à l'Arrêté n°2026-101 du 10 juillet 2026 portant réglementation des frais de scolarité dans les structures privées d'éducation préscolaire et d'enseignement primaire.`):''}
+ ${fees}
+ ${P(`<b>Ce que comprennent les frais :</b> ${comp}. <b>Aucun frais d'inscription n'est demandé.</b>`)}
+ ${T.length?H('Modalités de paiement')+`<table style="margin-bottom:2mm"><thead><tr><th>Tranche</th><th>Échéance</th><th class="r" style="width:40mm">Montant (FCFA)</th></tr></thead><tbody>${T.map(t=>`<tr><td>${B(t.l)}</td><td>${B(t.e)}</td><td class="r">${+t.m?fcfa(t.m).replace(/ F$/,''):'....................'}</td></tr>`).join('')}</tbody></table>`:''}
+ ${H('Rappels importants')}<ol style="margin:0 0 2mm;padding-left:7mm">${rap.map(x=>`<li style="margin-bottom:1mm">${x}</li>`).join('')}</ol>
+ ${cal.length?H('Calendrier')+`<ul style="margin:0 0 2mm;padding-left:7mm">${cal.map(x=>`<li>${x}</li>`).join('')}</ul>`:''}
+ ${P('Nous vous remercions de la confiance que vous accordez à notre établissement et restons à votre disposition pour toute information complémentaire.')}
+ <div style="display:flex;justify-content:space-around;margin-top:8mm;break-inside:avoid;page-break-inside:avoid"><div style="text-align:center;min-width:60mm">Le Directeur${dir?`<br><b>${esc(dir)}</b>`:''}<br><br><br><br></div>${o.fond?`<div style="text-align:center;min-width:60mm">La Fondatrice${o.fondNom?`<br><b>${esc(o.fondNom)}</b>`:''}<br><br><br><br></div>`:''}</div>
+ </div>`;
+}
+function formNoteFrais(ec){_nfEc=ec==='maternelle'?'maternelle':'primaire';_nf=nfGet(_nfEc);renderNoteFrais()}
+function nfSet(path,v){const p=path.split('.');let o=_nf;for(let k=0;k<p.length-1;k++)o=o[p[k]];o[p[p.length-1]]=v;nfPreview()}
+function nfPreview(){const b=document.getElementById('nf_pv');if(b)b.innerHTML=`<div class="pv" style="zoom:.62">${noteFraisHTML(_nfEc,_nf)}</div>`}
+function renderNoteFrais(){
+ const o=_nf,mat=_nfEc==='maternelle',I=(path,val,type,w)=>`<input type="${type||'text'}" value="${esc(val??'')}" style="width:${w||'100%'}" onchange="nfSet('${path}',${type==='number'?'+this.value||0':'this.value'})">`;
+ const C=(path,val,txt)=>`<label style="display:block;margin:3px 0"><input type="checkbox" ${val?'checked':''} onchange="nfSet('${path}',this.checked)"> ${txt}</label>`;
+ const fees=`<table class="data"><thead><tr><th>Classe</th>${o.rubs.map(k=>`<th>${esc(nfLbl(k).replace(/ \(.*\)$/,''))}</th>`).join('')}</tr></thead><tbody>${o.rows.map((x,j)=>`<tr><td><b>${esc(x.niv)}</b></td>${o.rubs.map(k=>`<td>${I(`rows.${j}.f.${k}`,x.f[k],'number','100px')}</td>`).join('')}</tr>`).join('')}</tbody></table>`;
+ const tr=`<table class="data"><thead><tr><th>Tranche</th><th>Échéance</th><th>Montant</th></tr></thead><tbody>${o.tr.map((t,j)=>`<tr><td>${I(`tr.${j}.l`,t.l,'text','120px')}</td><td>${I(`tr.${j}.e`,t.e,'text','200px')}</td><td>${I(`tr.${j}.m`,t.m,'number','110px')}</td></tr>`).join('')}</tbody></table>`;
+ modal(`<h3>Note d'information aux parents — frais de scolarité (${mat?'Maternelle':'Primaire'})</h3>
+ <p class="muted" style="margin-top:-4px">Les montants saisis ici servent seulement à cette note : ils ne changent pas les frais des classes de l'année en cours. Une ligne de tranche vide n'est pas imprimée. Les champs vides s'impriment en pointillés, pour être complétés à la main.</p>
+ <div class="row">${'<div class="field"><label>Année scolaire</label>'+I('annee',o.annee,'text','120px')+'</div>'}${'<div class="field"><label>Date de la note</label>'+I('date',o.date,'date','160px')+'</div>'}${'<div class="field"><label>Catégorie de l\'école</label>'+I('cat',o.cat,'text','60px')+'</div>'}</div>
+ ${C('arrete',o.arrete,"Citer la catégorie et l'Arrêté n°2026-101 du 10 juillet 2026 (plafonds des frais)")}
+ <h4 style="margin:12px 0 6px">Frais annuels par classe (FCFA)</h4>${fees}
+ <h4 style="margin:12px 0 6px">Modalités de paiement</h4>${tr}
+ <h4 style="margin:12px 0 6px">Calendrier</h4><div class="row">${'<div class="field"><label>Réinscriptions (anciens élèves)</label>'+I('reinsc',o.reinsc,'text','220px')+'</div>'}${'<div class="field"><label>Inscriptions (nouveaux élèves)</label>'+I('insc',o.insc,'text','220px')+'</div>'}${'<div class="field"><label>Rentrée scolaire</label>'+I('rentree',o.rentree,'text','180px')+'</div>'}</div>
+ <h4 style="margin:12px 0 6px">Rappels et signatures</h4>${C('ape',o.ape,'Rappel : cotisation APE gérée par l\'APE, non comprise')}${C('tenue',o.tenue,'Rappel : tenue scolaire non comprise')}
+ <div class="field"><label>Autre rappel (facultatif)</label>${I('note',o.note)}</div>
+ <div class="row" style="align-items:center">${C('fond',o.fond,'Signature de la Fondatrice')}<div class="field"><label>Nom de la Fondatrice</label>${I('fondNom',o.fondNom,'text','200px')}</div></div>
+ <div id="nf_pv" style="margin-top:12px;background:#eef0f3;border-radius:8px;padding:12px;max-height:55vh;overflow:auto"></div>
+ <div class="actions"><button style="margin-right:auto" onclick="if(confirm('Revenir aux montants actuels des classes et effacer les dates saisies ?')){_nf=nfDefault(_nfEc);renderNoteFrais()}">Réinitialiser</button><button onclick="closeModal()">Fermer</button><button onclick="nfSave()">Enregistrer</button><button class="primary" onclick="nfSave(true)">🖨 Aperçu et impression</button></div>`,true);nfPreview()}
+function nfSave(pr){S().noteFrais=S().noteFrais||{};S().noteFrais[_nfEc]=JSON.parse(JSON.stringify(_nf));save();const h=noteFraisHTML(_nfEc,_nf);if(pr){closeModal();printDoc(h,'Note frais')}else toast('Note enregistrée')}
 /* ---------- Rapport hebdomadaire du directeur (à remplir à la main, remis le vendredi) — une page A4 ---------- */
 function weekMon(d){const x=new Date((d||today())+'T12:00:00');const w=x.getDay();x.setDate(x.getDate()-((w+6)%7));return x.toISOString().slice(0,10)}
 function addDays(d,n){const x=new Date(d+'T12:00:00');x.setDate(x.getDate()+n);return x.toISOString().slice(0,10)}
@@ -2106,7 +2182,8 @@ function vRapports(){
  return `<h1>Listes &amp; impressions</h1><p class="muted" style="margin-top:-6px">Documents officiels et rapports. Les listes (classes, registre, impayés, dépenses) s'impriment avec le bouton 🖨 en haut de chaque écran. Tous les documents s'impriment en A4, noir et blanc ; dans la fenêtre d'impression, « Enregistrer au format PDF » donne un PDF.</p>
  ${rGroup('users','Élèves',false,`<div class="card"><div class="row" style="align-items:center"><button onclick="formCertificat()">Certificats (scolarité, radiation)…</button><button onclick="formBourse()">Demande de bourse (formulaire)…</button><span class="muted">Pour un élève inscrit cette année (ou formulaire vierge).</span></div></div>
  <div class="card"><h3 style="margin:0 0 10px;font-size:15px">Inscriptions par période</h3><div class="row">${FS('École','ip_ec',opts([['','Les deux écoles'],['primaire','Primaire'],['maternelle','Maternelle']],UI.f.ipec||''),'onchange="UI.f.ipec=this.value"')}${F('Du','ip_d1',UI.f.ipd1||today().slice(0,8)+'01','date','onchange="UI.f.ipd1=this.value"')}${F('Au','ip_d2',UI.f.ipd2||today(),'date','onchange="UI.f.ipd2=this.value"')}<div class="field"><label>Raccourci</label><select onchange="inscPreset(this.value);this.value=''"><option value="">— choisir —</option><option value="j">Aujourd'hui</option><option value="s">Cette semaine</option><option value="m">Ce mois</option><option value="a">Toute l'année ${esc(S().annee)}</option></select></div><button onclick="const a=fval('ip_ec'),b=fval('ip_d1'),c=fval('ip_d2');if(!b||!c||b>c){alert('Choisissez une période valide.');return}printDoc(inscPeriodeHTML(b,c,a))">Imprimer</button><button onclick="const a=fval('ip_ec'),b=fval('ip_d1'),c=fval('ip_d2');if(!b||!c||b>c){alert('Choisissez une période valide.');return}inscPeriodeXLSX(b,c,a)">Excel</button></div><p class="muted" style="margin-bottom:0">Liste des élèves inscrits pendant la période (date d'inscription), nouveaux et anciens, avec le total par classe. Sans montants.</p></div>`)}
- ${rGroup('flag','Direction',false,`<div class="card"><h3 style="margin:0 0 10px;font-size:15px">Rapport hebdomadaire du directeur (à remplir à la main, remis le vendredi)</h3><div class="row">${F('Semaine du (lundi)','rh_d',UI.f.rhd||weekMon(),'date','onchange="UI.f.rhd=weekMon(this.value);render()"')}<button onclick="printDoc(rapHebdoHTML('primaire',fval('rh_d')))">Primaire</button><button onclick="printDoc(rapHebdoHTML('maternelle',fval('rh_d')))">Maternelle</button></div><p class="muted" style="margin-bottom:0">Une page A4 : effectifs actuels, enseignants et dates de la semaine déjà remplis ; le reste est complété à la main par le directeur.</p></div>`)}
+ ${rGroup('flag','Direction',false,`<div class="card"><h3 style="margin:0 0 10px;font-size:15px">Rapport hebdomadaire du directeur (à remplir à la main, remis le vendredi)</h3><div class="row">${F('Semaine du (lundi)','rh_d',UI.f.rhd||weekMon(),'date','onchange="UI.f.rhd=weekMon(this.value);render()"')}<button onclick="printDoc(rapHebdoHTML('primaire',fval('rh_d')))">Primaire</button><button onclick="printDoc(rapHebdoHTML('maternelle',fval('rh_d')))">Maternelle</button></div><p class="muted" style="margin-bottom:0">Une page A4 : effectifs actuels, enseignants et dates de la semaine déjà remplis ; le reste est complété à la main par le directeur.</p></div>
+ <div class="card"><h3 style="margin:0 0 10px;font-size:15px">Note d'information aux parents — frais de scolarité de l'année à venir</h3><div class="row"><button onclick="formNoteFrais('primaire')">Primaire…</button><button onclick="formNoteFrais('maternelle')">Maternelle…</button></div><p class="muted" style="margin-bottom:0">Une page A4 à distribuer aux parents (par exemple avant les réinscriptions) : frais par classe, tranches, rappels et calendrier. Les montants se saisissent dans la fenêtre et ne changent pas les frais de l'année en cours.</p></div>`)}
  ${rGroup('pen','Notes',false,`<div class="card"><h3 style="margin:0 0 10px;font-size:15px">Notes d'une classe</h3><div class="row">${FS('Classe','r_cl',classOpts(UI.f.rcl),'onchange="UI.f.rcl=this.value"')}${FS('Période (notes)','r_t',opts([...TRIMS.map(t=>[t,TLABEL[t]]),['AN','Résultats annuels']],UI.f.rt||'T1'),'onchange="UI.f.rt=this.value"')}</div><div class="row" style="margin-top:8px"><button onclick="printDoc(grilleHTML(fval('r_cl'),fval('r_t')))">Grille de notes vierge (pour l'enseignant)</button><button onclick="const a=fval('r_cl'),b=fval('r_t');checkMissing([a],b,()=>printDoc(classementHTML(a,b)))">Tableau des résultats / classement</button></div><p class="muted" style="margin-bottom:0">Les bulletins s'impriment depuis le menu « Bulletins ».</p></div>`)}
  ${rGroup('coin','Argent — Direction',true,`<div class="card"><h3 style="margin:0 0 10px;font-size:15px">Boursiers</h3><div class="row"><button onclick="requirePin(()=>printDoc(boursiersHTML()),'imprimer la liste des boursiers')">Liste des boursiers${A}</button><button onclick="requirePin(()=>boursiersXLSX(),'exporter les boursiers')">Boursiers en Excel${A}</button></div><p class="muted" style="margin-bottom:0">${yearInscs().filter(i=>elv(i.eleveId)?.boursier).length} boursier(s) inscrit(s) en ${esc(S().annee)}.</p></div>
  <div class="card"><h3 style="margin:0 0 10px;font-size:15px">Journal des recettes (caisse)</h3><div class="row">${FS('École','r_ec',opts([['','Les deux écoles'],['primaire','Primaire'],['maternelle','Maternelle']],UI.f.rec||''),'onchange="UI.f.rec=this.value"')}${F('Du','r_d1',UI.f.rd1||today().slice(0,8)+'01','date','onchange="UI.f.rd1=this.value"')}${F('Au','r_d2',UI.f.rd2||today(),'date','onchange="UI.f.rd2=this.value"')}<button onclick="const a=fval('r_ec'),b=fval('r_d1'),c=fval('r_d2');requirePin(()=>printDoc(recettesHTML(a,b,c)),'imprimer le journal des recettes')">Imprimer le journal des recettes${isAdmin()?'':' 🔒'}</button><button onclick="const a=fval('r_ec'),b=fval('r_d1'),c=fval('r_d2');requirePin(()=>recettesXLSX(a,b,c),'exporter le journal des recettes')">Exporter en Excel${isAdmin()?'':' 🔒'}</button></div><p class="muted" style="margin-bottom:0">Reçu par reçu, montant des recettes de l'école seulement, avec le total. L'APE et les arriérés des années passées n'y figurent pas.</p></div>
