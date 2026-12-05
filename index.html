@@ -233,7 +233,7 @@ let STORAGE_OK=true;
 function load(){try{const s=localStorage.getItem(KEY);if(s)return migrate(JSON.parse(s))}catch(e){STORAGE_OK=false}return defaultDB()}
 let DB=load();
 function saveLocal(){try{localStorage.setItem(KEY,JSON.stringify(DB));STORAGE_OK=true}catch(e){STORAGE_OK=false;toast("Attention : enregistrement impossible dans ce navigateur. Téléchargez une sauvegarde.")}}
-const APP_VERSION='140 (05/12/2026)';
+const APP_VERSION='141 (05/12/2026)';
 let TRY=false,TRY_REAL=null;
 function save(){if(TRY)return;saveLocal();if(CLOUD){SYNC.dirty=true;saveSync();clearTimeout(SYNC.timer);SYNC.timer=setTimeout(cloudPush,800);renderSync();return}if(FH){SYNC.dirty=true;saveSync();clearTimeout(SYNC.timer);SYNC.timer=setTimeout(writeFile,700);renderSync()}}
 
@@ -1879,8 +1879,9 @@ function nfRubs(ec){const CL=sortedClasses().filter(c=>(c.ecole||'primaire')===e
 function nfDefault(ec){
  const K=nfRubs(ec),seen={},rows=[];
  sortedClasses().filter(c=>(c.ecole||'primaire')===ec).forEach(c=>{if(seen[c.niveau])return;seen[c.niveau]=1;const f={};K.forEach(k=>f[k]=+(c.frais||{})[k]||0);rows.push({niv:c.niveau,f})});
- return {annee:nextYear(S().annee),date:'',cat:'2',arrete:true,rubs:K,rows,
-  tr:[{l:'1re tranche',e:"À l'inscription",m:''},{l:'2e tranche',e:'',m:''},{l:'3e tranche',e:'',m:''}],
+ const an=nextYear(S().annee),y1=an.slice(0,4),y2=an.slice(5);
+ return {annee:an,date:'',cat:'2',arrete:true,rubs:K,rows,
+  tr:[{l:'1re tranche',e:`À l'inscription (au plus tard le 31 octobre ${y1})`,p:50,m:''},{l:'2e tranche',e:`Avant les vacances de Noël (mi-décembre ${y1})`,p:25,m:''},{l:'3e tranche',e:`Avant les vacances de Pâques (mi-mars ${y2})`,p:25,m:''}],
   reinsc:'',insc:'',rentree:'',ape:true,tenue:false,fond:false,fondNom:'PARK Sohyun',note:''};
 }
 function nfGet(ec){S().noteFrais=S().noteFrais||{};const o=S().noteFrais[ec];if(!o)return nfDefault(ec);
@@ -1900,7 +1901,8 @@ function noteFraisHTML(ec,o){
  let fees;
  if(one){const f=G[0].f;fees=`<table style="margin:2mm 0 4mm"><thead><tr><th>Désignation</th><th class="r" style="width:45mm">Montant annuel (FCFA)</th></tr></thead><tbody>${K.map(k=>`<tr><td>${esc(nfLbl(k))}</td><td class="r">${fcfa(f[k]).replace(/ F$/,'')}</td></tr>`).join('')}${K.length>1?`<tr><td><b>Total</b></td><td class="r"><b>${fcfa(nfTot(f,K)).replace(/ F$/,'')}</b></td></tr>`:''}</tbody></table>`}
  else{fees=`<table style="margin:2mm 0 4mm"><thead><tr><th>Classe</th>${K.map(k=>`<th class="r">${esc(nfLbl(k))}</th>`).join('')}${K.length>1?'<th class="r">Total</th>':''}</tr></thead><tbody>${G.map(g=>`<tr><td>${esc(g.niv.length>1?g.niv[0]+' – '+g.niv[g.niv.length-1]:g.niv[0])}</td>${K.map(k=>`<td class="r">${fcfa(g.f[k]).replace(/ F$/,'')}</td>`).join('')}${K.length>1?`<td class="r"><b>${fcfa(nfTot(g.f,K)).replace(/ F$/,'')}</b></td>`:''}</tr>`).join('')}</tbody></table><div class="small" style="margin:-2mm 0 3mm">Montants annuels en FCFA.</div>`}
- const T=o.tr.filter(t=>(t.l||'').trim()||(t.e||'').trim()||+t.m);
+ const T=o.tr.filter(t=>(t.l||'').trim()||(t.e||'').trim()||+t.m||+t.p);
+ const tot1=one?nfTot(G[0].f,K):0,trM=t=>+t.m?fcfa(t.m).replace(/ F$/,''):+t.p&&tot1?fcfa(Math.round(tot1*t.p/100/500)*500).replace(/ F$/,''):+t.p?`${t.p} % du total`:'....................';
  const comp=mat?`l'enseignement et l'éveil des enfants, les évaluations${K.includes('gouter')?', le goûter quotidien':''}${K.includes('livres')?' et les manuels scolaires':''}`:`l'enseignement et les évaluations${K.includes('livres')?', ainsi que les manuels scolaires':''}`;
  const rap=['L\'inscription pour l\'année '+esc(o.annee)+' n\'est possible qu\'après le règlement de tout reliquat des années précédentes.','Chaque paiement donne lieu à la délivrance d\'un reçu. Veuillez le conserver.'];
  if(o.ape)rap.push('La cotisation de l\'Association des Parents d\'Élèves (APE) est collectée et gérée par l\'APE ; elle n\'est pas comprise dans les frais ci-dessus.');
@@ -1918,7 +1920,7 @@ function noteFraisHTML(ec,o){
  ${o.arrete?P(`Notre établissement est classé en <b>catégorie ${esc(o.cat||'....')}</b>. Les frais ci-dessous sont fixés conformément à l'Arrêté n°2026-101 du 10 juillet 2026 portant réglementation des frais de scolarité dans les structures privées d'éducation préscolaire et d'enseignement primaire.`):''}
  ${fees}
  ${P(`<b>Ce que comprennent les frais :</b> ${comp}. <b>Aucun frais d'inscription n'est demandé.</b>`)}
- ${T.length?H('Modalités de paiement')+`<table style="margin-bottom:2mm"><thead><tr><th>Tranche</th><th>Échéance</th><th class="r" style="width:40mm">Montant (FCFA)</th></tr></thead><tbody>${T.map(t=>`<tr><td>${B(t.l)}</td><td>${B(t.e)}</td><td class="r">${+t.m?fcfa(t.m).replace(/ F$/,''):'....................'}</td></tr>`).join('')}</tbody></table>`:''}
+ ${T.length?H('Modalités de paiement')+`<table style="margin-bottom:2mm"><thead><tr><th>Tranche</th><th>Échéance</th><th class="r" style="width:40mm">Montant (FCFA)</th></tr></thead><tbody>${T.map(t=>`<tr><td>${B(t.l)}</td><td>${B(t.e)}</td><td class="r">${trM(t)}</td></tr>`).join('')}</tbody></table>`:''}
  ${H('Rappels importants')}<ol style="margin:0 0 2mm;padding-left:7mm">${rap.map(x=>`<li style="margin-bottom:1mm">${x}</li>`).join('')}</ol>
  ${cal.length?H('Calendrier')+`<ul style="margin:0 0 2mm;padding-left:7mm">${cal.map(x=>`<li>${x}</li>`).join('')}</ul>`:''}
  ${P('Nous vous remercions de la confiance que vous accordez à notre établissement et restons à votre disposition pour toute information complémentaire.')}
@@ -1932,7 +1934,7 @@ function renderNoteFrais(){
  const o=_nf,mat=_nfEc==='maternelle',I=(path,val,type,w)=>`<input type="${type||'text'}" value="${esc(val??'')}" style="width:${w||'100%'}" onchange="nfSet('${path}',${type==='number'?'+this.value||0':'this.value'})">`;
  const C=(path,val,txt)=>`<label style="display:block;margin:3px 0"><input type="checkbox" ${val?'checked':''} onchange="nfSet('${path}',this.checked)"> ${txt}</label>`;
  const fees=`<table class="data"><thead><tr><th>Classe</th>${o.rubs.map(k=>`<th>${esc(nfLbl(k).replace(/ \(.*\)$/,''))}</th>`).join('')}</tr></thead><tbody>${o.rows.map((x,j)=>`<tr><td><b>${esc(x.niv)}</b></td>${o.rubs.map(k=>`<td>${I(`rows.${j}.f.${k}`,x.f[k],'number','100px')}</td>`).join('')}</tr>`).join('')}</tbody></table>`;
- const tr=`<table class="data"><thead><tr><th>Tranche</th><th>Échéance</th><th>Montant</th></tr></thead><tbody>${o.tr.map((t,j)=>`<tr><td>${I(`tr.${j}.l`,t.l,'text','120px')}</td><td>${I(`tr.${j}.e`,t.e,'text','200px')}</td><td>${I(`tr.${j}.m`,t.m,'number','110px')}</td></tr>`).join('')}</tbody></table>`;
+ const tr=`<table class="data"><thead><tr><th>Tranche</th><th>Échéance</th><th>% du total</th><th>ou montant fixe</th></tr></thead><tbody>${o.tr.map((t,j)=>`<tr><td>${I(`tr.${j}.l`,t.l,'text','110px')}</td><td>${I(`tr.${j}.e`,t.e,'text','330px')}</td><td>${I(`tr.${j}.p`,t.p,'number','70px')}</td><td>${I(`tr.${j}.m`,t.m,'number','110px')}</td></tr>`).join('')}</tbody></table><p class="muted" style="margin:4px 0 0">Si le montant fixe est vide, le montant est calculé avec le pourcentage (arrondi à 500 F). Si les classes n'ont pas toutes le même total, la note imprime le pourcentage.</p>`;
  modal(`<h3>Note d'information aux parents — frais de scolarité (${mat?'Maternelle':'Primaire'})</h3>
  <p class="muted" style="margin-top:-4px">Les montants saisis ici servent seulement à cette note : ils ne changent pas les frais des classes de l'année en cours. Une ligne de tranche vide n'est pas imprimée. Les champs vides s'impriment en pointillés, pour être complétés à la main.</p>
  <div class="row">${'<div class="field"><label>Année scolaire</label>'+I('annee',o.annee,'text','120px')+'</div>'}${'<div class="field"><label>Date de la note</label>'+I('date',o.date,'date','160px')+'</div>'}${'<div class="field"><label>Catégorie de l\'école</label>'+I('cat',o.cat,'text','60px')+'</div>'}</div>
