@@ -238,7 +238,7 @@ let STORAGE_OK=true;
 function load(){try{const s=localStorage.getItem(KEY);if(s)return migrate(JSON.parse(s))}catch(e){STORAGE_OK=false}return defaultDB()}
 let DB=load();
 function saveLocal(){try{localStorage.setItem(KEY,JSON.stringify(DB));STORAGE_OK=true}catch(e){STORAGE_OK=false;toast("Attention : enregistrement impossible dans ce navigateur. Téléchargez une sauvegarde.")}}
-const APP_VERSION='144 (08/12/2026)';
+const APP_VERSION='145 (08/12/2026)';
 let TRY=false,TRY_REAL=null;
 function save(){if(TRY)return;saveLocal();if(CLOUD){SYNC.dirty=true;saveSync();clearTimeout(SYNC.timer);SYNC.timer=setTimeout(cloudPush,800);renderSync();return}if(FH){SYNC.dirty=true;saveSync();clearTimeout(SYNC.timer);SYNC.timer=setTimeout(writeFile,700);renderSync()}}
 
@@ -1758,7 +1758,14 @@ function recuHTML(p){
   const due=KE.reduce((s,k)=>s+dueC(i,k),0);if(!due)return '';
   const paid=DB.paiements.filter(x=>x.inscriptionId===p.inscriptionId&&!x.annule&&(x.date||'')<=(p.date||'')).reduce((s,x)=>s+partsK(x,KE),0);
   const t=paid>=due?`<b>payée</b> (${fcfa(due)})`:paid>0?`<b>payée en partie</b> : ${fcfa(paid)} sur ${fcfa(due)}`:`<b>non payée</b> (${fcfa(due)})`;
-  return `<div style="font-size:12px;margin-top:2px;border-top:1px dashed #000;padding-top:2px">Cotisation APE ${esc(i.annee)} (hors frais scolaires) : ${t}</div>`})()}</div>
+  return `<div style="font-size:12px;margin-top:2px;border-top:1px dashed #000;padding-top:2px">Cotisation APE ${esc(i.annee)} (hors frais scolaires) : ${t}</div>`})()}
+ ${(()=>{if(AR||AP||p.annule)return '';
+  /* arriéré des années passées encore dû à la date du reçu */
+  const L=[i,arrOnlyOf(e.id,i.annee)].filter(Boolean),ids=new Set(L.map(x=>x.id));
+  const due=L.reduce((s,x)=>s+dueC(x,'arriere'),0)+(+e.arriereEnAttente||0);if(!due)return '';
+  const paid=DB.paiements.filter(x=>ids.has(x.inscriptionId)&&!x.annule&&!x.remb&&((x.date||'')<(p.date||'')||(x.date===p.date&&(x.recu||'')<=(p.recu||'')))).reduce((s,x)=>s+partsK(x,['arriere']),0);
+  const r=Math.max(0,due-paid);if(!r)return '';
+  return `<div style="font-size:12px;margin-top:2px;border-top:1px dashed #000;padding-top:2px">Arriéré des années passées restant dû : <b>${fcfa(r)}</b> (à régler à part, reçu série A)</div>`})()}</div>
  <div class="sign"><div></div><div>Reçu par : ${esc(p.par||S().caissier||'..................................')}<br><span style="font-size:11px">(signature et cachet de l'école)</span></div></div>${S().piedRecu?`<div class="c" style="font-size:${dense?13:15}px;line-height:1.3;margin-top:2mm"><i>${esc(S().piedRecu)}</i></div>`:''}</div>`;
  return `<div class="pg recu-page"><div class="recu-wrap"><div class="recu-half">${one('Copie PARENTS')}</div><div class="recu-cut">✂ ${'- '.repeat(70)}✂</div><div class="recu-half">${one('Copie ÉCOLE')}</div></div></div>`;
 }
