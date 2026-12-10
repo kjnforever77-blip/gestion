@@ -77,7 +77,7 @@ table.data tfoot td{font-weight:700;border-top:2px solid var(--line)}
 .pg .recu-box .sign div{min-height:16mm}
 .pg .recu-box.dense .sign div{min-height:9mm}
 .pv .pg{background:#fff;border:1px solid var(--line);padding:12mm;margin:0 auto 14px;max-width:210mm;box-shadow:0 2px 8px rgba(0,0,0,.08)}
-.pv .pg.land{max-width:297mm}
+.pv .pg{aspect-ratio:210/297}.pv .pg.land{max-width:297mm;aspect-ratio:297/210}
 .pg.land table.small{font-size:10.5px}.pg.land table.small td{padding:1px 4px}.pg.land table.small th{padding:2px 3px}.pg.land .title{margin:2px 0 4px}.pg.land .sign{margin-top:10px}
 .sheet{background:#fff;border:1px solid var(--line);padding:12mm;max-width:210mm;box-shadow:0 2px 8px rgba(0,0,0,.06)}
 .modal-bg{position:fixed;inset:0;background:rgba(15,23,42,.45);display:flex;align-items:flex-start;justify-content:center;padding:30px 10px;overflow:auto;z-index:50}
@@ -240,7 +240,7 @@ let STORAGE_OK=true;
 function load(){try{const s=localStorage.getItem(KEY);if(s)return migrate(JSON.parse(s))}catch(e){STORAGE_OK=false}return defaultDB()}
 let DB=load();
 function saveLocal(){try{localStorage.setItem(KEY,JSON.stringify(DB));STORAGE_OK=true}catch(e){STORAGE_OK=false;toast("Attention : enregistrement impossible dans ce navigateur. Téléchargez une sauvegarde.")}}
-const APP_VERSION='148 (10/12/2026)';
+const APP_VERSION='149 (10/12/2026)';
 let TRY=false,TRY_REAL=null;
 function save(){if(TRY)return;saveLocal();if(CLOUD){SYNC.dirty=true;saveSync();clearTimeout(SYNC.timer);SYNC.timer=setTimeout(cloudPush,800);renderSync();return}if(FH){SYNC.dirty=true;saveSync();clearTimeout(SYNC.timer);SYNC.timer=setTimeout(writeFile,700);renderSync()}}
 
@@ -1754,7 +1754,7 @@ function bulletinHTML(iid,T){
 /* ---------- Documents imprimables ---------- */
 let _pv='';
 function printDoc(html,title){if(!html){alert('Rien à imprimer.');return}_pv=html;const n=(html.match(/class="pg[" ]/g)||[]).length;
- const d=document.createElement('div');d.className='modal-bg';d.id='pvbg';d.innerHTML=`<div class="modal" style="width:min(940px,100%);background:#eef0f3;padding:0">
+ const d=document.createElement('div');d.className='modal-bg';d.id='pvbg';d.innerHTML=`<div class="modal" style="width:min(${/class="pg land/.test(html)?1240:940}px,100%);background:#eef0f3;padding:0">
  <div style="position:sticky;top:0;z-index:2;background:#fff;border-bottom:1px solid var(--line);padding:10px 16px;display:flex;gap:8px;align-items:center;border-radius:10px 10px 0 0"><b>Aperçu avant impression</b><span class="muted">${n} page(s) A4${/class="pg land/.test(html)?' paysage':''}</span><span style="flex:1"></span><button onclick="closePv()">Fermer</button><button class="primary" onclick="printNow()">🖨 Imprimer</button></div>
  <div class="pv" style="padding:16px">${html}</div></div>`;document.body.appendChild(d)}
 function closePv(){const m=document.getElementById('pvbg');if(m)m.remove()}
