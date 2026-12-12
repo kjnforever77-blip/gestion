@@ -240,7 +240,7 @@ let STORAGE_OK=true;
 function load(){try{const s=localStorage.getItem(KEY);if(s)return migrate(JSON.parse(s))}catch(e){STORAGE_OK=false}return defaultDB()}
 let DB=load();
 function saveLocal(){try{localStorage.setItem(KEY,JSON.stringify(DB));STORAGE_OK=true}catch(e){STORAGE_OK=false;toast("Attention : enregistrement impossible dans ce navigateur. Téléchargez une sauvegarde.")}}
-const APP_VERSION='150 (10/12/2026)';
+const APP_VERSION='151 (12/12/2026)';
 let TRY=false,TRY_REAL=null;
 function save(){if(TRY)return;saveLocal();if(CLOUD){SYNC.dirty=true;saveSync();clearTimeout(SYNC.timer);SYNC.timer=setTimeout(cloudPush,800);renderSync();return}if(FH){SYNC.dirty=true;saveSync();clearTimeout(SYNC.timer);SYNC.timer=setTimeout(writeFile,700);renderSync()}}
 
@@ -782,7 +782,7 @@ function backupBanner(){
  let html=syncBanner()+conflictBanner()+b2Banner();
  if(!STORAGE_OK)html+=`<div class="banner"><b>Enregistrement automatique indisponible</b> dans ce navigateur. Téléchargez une sauvegarde après chaque séance de travail, et restaurez-la la fois suivante.</div>`;
  const lb=S().lastBackup,days=lb?Math.floor((Date.now()-new Date(lb))/864e5):null;
- if(DB.eleves.length&&FSTATE!=='ok'&&(days===null||days>=7))html+=`<div class="banner">${days===null?"Aucune sauvegarde n'a encore été téléchargée.":`Dernière sauvegarde il y a ${days} jours.`} Les données sont gardées dans ce navigateur : gardez aussi une copie sur clé USB. <button class="small" onclick="downloadBackup()">Télécharger maintenant</button></div>`;
+ if(DB.eleves.length&&!CLOUD&&FSTATE!=='ok'&&(days===null||days>=7))html+=`<div class="banner">${days===null?"Aucune sauvegarde n'a encore été téléchargée.":`Dernière sauvegarde il y a ${days} jours.`} Les données sont gardées dans ce navigateur : gardez aussi une copie sur clé USB. <button class="small" onclick="downloadBackup()">Télécharger maintenant</button></div>`;
  return html;
 }
 
