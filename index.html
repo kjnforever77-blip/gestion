@@ -245,7 +245,7 @@ let STORAGE_OK=true;
 function load(){try{const s=localStorage.getItem(KEY);if(s)return migrate(JSON.parse(s))}catch(e){STORAGE_OK=false}return defaultDB()}
 let DB=load();
 function saveLocal(){try{localStorage.setItem(KEY,JSON.stringify(DB));STORAGE_OK=true}catch(e){STORAGE_OK=false;toast("Attention : enregistrement impossible dans ce navigateur. Téléchargez une sauvegarde.")}}
-const APP_VERSION='163 (14/12/2026)';
+const APP_VERSION='164 (14/12/2026)';
 let TRY=false,TRY_REAL=null;
 function save(){if(TRY)return;saveLocal();if(CLOUD){SYNC.dirty=true;saveSync();clearTimeout(SYNC.timer);SYNC.timer=setTimeout(cloudPush,800);renderSync();return}if(FH){SYNC.dirty=true;saveSync();clearTimeout(SYNC.timer);SYNC.timer=setTimeout(writeFile,700);renderSync()}}
 
@@ -1705,7 +1705,7 @@ function recalcGrid(){
  const c=cls(UI.f.ncl),T=UI.f.nt||'T1';if(!c||c.ecole!=='primaire')return;
  const {res,stats}=classResults(c.id,T);
  Object.entries(res).forEach(([iid,r])=>{const g=k=>document.getElementById(k+'_'+iid);if(!g('tot'))return;g('tot').textContent=r.cnt?fmtN(r.tot):'';g('moy').textContent=r.moy!=null?fmtN2(r.moy):'';g('rg').textContent=r.rang?rangTxt(r,elv(ins(iid).eleveId)?.sexe):''});
- const s=document.getElementById('nstats');if(s)s.textContent=stats?`Moyenne de la classe : ${fmtN2(stats.moy)} · Plus forte : ${fmtN2(stats.max)} · Plus faible : ${fmtN2(stats.min)} · Moyenne ≥ ${fmtN(S().seuil)} : ${stats.admis}/${stats.n}`:'';
+ const s=document.getElementById('nstats');if(s)s.textContent=stats?`Moyenne de la classe : ${fmtN2(stats.moy)} · Plus forte : ${fmtN2(stats.max)} · Plus faible : ${fmtN2(stats.min)} · Moyenne ≥ ${fmtN(S().seuil)} : ${stats.admis}/${stats.n} (${Math.round(stats.admis/stats.n*100)} %)`:'';
 }
 
 /* ---------- Bulletins ---------- */
