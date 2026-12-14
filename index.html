@@ -245,7 +245,7 @@ let STORAGE_OK=true;
 function load(){try{const s=localStorage.getItem(KEY);if(s)return migrate(JSON.parse(s))}catch(e){STORAGE_OK=false}return defaultDB()}
 let DB=load();
 function saveLocal(){try{localStorage.setItem(KEY,JSON.stringify(DB));STORAGE_OK=true}catch(e){STORAGE_OK=false;toast("Attention : enregistrement impossible dans ce navigateur. Téléchargez une sauvegarde.")}}
-const APP_VERSION='164 (14/12/2026)';
+const APP_VERSION='165 (14/12/2026)';
 let TRY=false,TRY_REAL=null;
 function save(){if(TRY)return;saveLocal();if(CLOUD){SYNC.dirty=true;saveSync();clearTimeout(SYNC.timer);SYNC.timer=setTimeout(cloudPush,800);renderSync();return}if(FH){SYNC.dirty=true;saveSync();clearTimeout(SYNC.timer);SYNC.timer=setTimeout(writeFile,700);renderSync()}}
 
@@ -1713,7 +1713,7 @@ function vBull(){
  const cs=sortedClasses();if(!cls(UI.f.bcl))UI.f.bcl=cs[0]?.id;const c=cls(UI.f.bcl);const T=UI.f.bt||'T1';
  if(!c)return '<h1>Bulletins</h1><div class="card">Aucune classe.</div>';
  const L=classInscs(c.id);if(!L.find(i=>i.id===UI.f.bi))UI.f.bi=L[0]?.id;
- return `${hd('Bulletins — '+esc(c.nom)+' · '+TLABEL[T],(L.length?pB('Toute la classe ('+L.length+')',"checkMissing([UI.f.bcl],UI.f.bt||'T1',()=>printDoc(classInscs(UI.f.bcl).map(i=>bulletinHTML(i.id,UI.f.bt||'T1')).join('')))"):'')+(L.length?pB('Ce bulletin',"checkMissing([UI.f.bcl],UI.f.bt||'T1',()=>printDoc(bulletinHTML(UI.f.bi,UI.f.bt||'T1')),UI.f.bi)"):''))}<div class="card row">${FS('Classe','b_cl',classOpts(c.id),'onchange="UI.f.bcl=this.value;render()"')}${FS('Composition','b_t',opts(TRIMS.map(t=>[t,TLABEL[t]]),T),'onchange="UI.f.bt=this.value;render()"')}
+ return `${hd('Bulletins — '+esc(c.nom)+' · '+TLABEL[T],(L.length?pB('Toute la classe ('+L.length+')',"printBulletinsClasse(UI.f.bcl,UI.f.bt||'T1')"):'')+(L.length?pB('Ce bulletin',"checkMissing([UI.f.bcl],UI.f.bt||'T1',()=>printDoc(bulletinHTML(UI.f.bi,UI.f.bt||'T1')),UI.f.bi)"):''))}<div class="card row">${FS('Classe','b_cl',classOpts(c.id),'onchange="UI.f.bcl=this.value;render()"')}${FS('Composition','b_t',opts(TRIMS.map(t=>[t,TLABEL[t]]),T),'onchange="UI.f.bt=this.value;render()"')}
  <span class="muted">Un bulletin par page A4, en noir et blanc.${T==='T3'?' Chaque bulletin montre les compositions déjà faites et la moyenne générale ; celui de la 3ème composition donne la moyenne annuelle et la décision.':''}</span></div>
  ${L.length?`<div class="bwrap"><div class="card blist"><input style="width:100%;margin-bottom:6px" placeholder="Nom ou numéro" oninput="filterRows('tb_b',this.value)"><div id="tb_b">${L.map(i=>{const e=elv(i.eleveId);return `<div class="bitem ${i.id===UI.f.bi?'on':''}" data-s="${rowKey(e)}" onclick="UI.f.bi='${i.id}';render()">${esc(fullName(e))} <span class="muted" style="font-size:11px">${esc(e.matricule)}</span></div>`}).join('')}</div></div>
  <div><div class="row" style="margin-bottom:8px"><span class="muted">Aperçu</span></div><div class="sheet">${bulletinHTML(UI.f.bi,T)}</div></div></div>`:'<div class="card">Aucun élève inscrit dans cette classe.</div>'}`;
@@ -1724,6 +1724,17 @@ function infoBlock(e,c,n){return `<table class="info" style="margin-bottom:8px">
 function dirName(ec){return ec&&S().ecoles[ec]?S().ecoles[ec].directeur||'':''}
 function dirSig(ec){const n=dirName(ec);return `Le Directeur${n?`<br><b>${esc(n)}</b>`:''}`}
 function signBlock(ec,noDir){return noDir?`<div class="sign"><div>L'enseignant(e)</div><div>Le Parent</div></div>`:`<div class="sign"><div>L'enseignant(e)</div><div>${dirSig(ec)}</div><div>Le Parent</div></div>`}
+/* un élève sans aucune note pour la composition n'a pas composé : pas de bulletin vide */
+function hasNotes(iid,T){return Object.values(evGet(iid,T).n||{}).some(v=>v!==''&&v!=null)}
+function printBulletinsClasse(cid,T){
+ const all=classInscs(cid),L=all.filter(i=>hasNotes(i.id,T)),out=all.filter(i=>!hasNotes(i.id,T));
+ if(!L.length){alert(`Aucune note saisie pour ${TLABEL[T]} dans cette classe.`);return}
+ const go=()=>{printDoc(L.map(i=>bulletinHTML(i.id,T)).join(''));if(out.length)toast(`${out.length} élève(s) sans aucune note non imprimé(s) : ${out.map(i=>fullName(elv(i.eleveId))).join(', ')}`)};
+ const M=missingNotes(cid,T);const ids=new Set(L.map(i=>i.id));M.eleves=M.eleves.filter(x=>ids.has(x.iid));M.n=M.eleves.reduce((a,x)=>a+x.mats.length,0);
+ if(!M.n&&!out.length)return go();
+ window._missCb=go;
+ modal(`<h3>Bulletins — ${esc(cls(cid)?.nom||'')} · ${TLABEL[T]}</h3>${out.length?`<p><b>${out.length} élève(s) n'ont aucune note</b> pour cette composition (absents à l'examen ?) : leur bulletin ne sera pas imprimé.</p><ul>${out.map(i=>`<li>${esc(fullName(elv(i.eleveId)))} (${esc(elv(i.eleveId)?.matricule||'')})</li>`).join('')}</ul>`:''}${M.n?missHTML(M,cls(cid)?.nom):''}<p>${L.length} bulletin(s) à imprimer.</p><div class="actions"><button onclick="closeModal()">Annuler</button><button class="primary" onclick="closeModal();const f=window._missCb;window._missCb=null;f&&f()">Imprimer ${L.length} bulletin(s)</button></div>`);
+}
 function bulletinHTML(iid,T){
  const i=ins(iid);if(!i)return '';const e=elv(i.eleveId),c=cls(i.classeId),sc=ecoleOf(c),a=i.annee;const n=classInscs(c.id,a).length;
  const evv=evGet(iid,T);let body='';
