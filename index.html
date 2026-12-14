@@ -240,7 +240,7 @@ let STORAGE_OK=true;
 function load(){try{const s=localStorage.getItem(KEY);if(s)return migrate(JSON.parse(s))}catch(e){STORAGE_OK=false}return defaultDB()}
 let DB=load();
 function saveLocal(){try{localStorage.setItem(KEY,JSON.stringify(DB));STORAGE_OK=true}catch(e){STORAGE_OK=false;toast("Attention : enregistrement impossible dans ce navigateur. Téléchargez une sauvegarde.")}}
-const APP_VERSION='151 (12/12/2026)';
+const APP_VERSION='152 (14/12/2026)';
 let TRY=false,TRY_REAL=null;
 function save(){if(TRY)return;saveLocal();if(CLOUD){SYNC.dirty=true;saveSync();clearTimeout(SYNC.timer);SYNC.timer=setTimeout(cloudPush,800);renderSync();return}if(FH){SYNC.dirty=true;saveSync();clearTimeout(SYNC.timer);SYNC.timer=setTimeout(writeFile,700);renderSync()}}
 
@@ -1718,7 +1718,7 @@ function infoBlock(e,c,n){return `<table class="info" style="margin-bottom:8px">
 /* Signature du directeur de l'école concernée (les deux directeurs sont des hommes) */
 function dirName(ec){return ec&&S().ecoles[ec]?S().ecoles[ec].directeur||'':''}
 function dirSig(ec){const n=dirName(ec);return `Le Directeur${n?`<br><b>${esc(n)}</b>`:''}`}
-function signBlock(ec){return `<div class="sign"><div>L'enseignant(e)</div><div>${dirSig(ec)}</div><div>Le Parent</div></div>`}
+function signBlock(ec,noDir){return noDir?`<div class="sign"><div>L'enseignant(e)</div><div>Le Parent</div></div>`:`<div class="sign"><div>L'enseignant(e)</div><div>${dirSig(ec)}</div><div>Le Parent</div></div>`}
 function bulletinHTML(iid,T){
  const i=ins(iid);if(!i)return '';const e=elv(i.eleveId),c=cls(i.classeId),sc=ecoleOf(c),a=i.annee;const n=classInscs(c.id,a).length;
  const evv=evGet(iid,T);let body='';
@@ -1748,7 +1748,7 @@ function bulletinHTML(iid,T){
   if(T==='T3')body+=`<p style="margin:8px 0 0"><b>Décision :</b> ${esc(decisionLabel(i.decision||'Admis(e)',c))}</p>`;
  }
  body+=`<table style="margin-top:8px"><tr><td style="width:28%">Absences : ${esc(evv.abs||'0')}</td><td style="height:48px;vertical-align:top">Appréciation de l'enseignant(e) : ${esc(evv.appr||'')}</td></tr></table>`;
- return `<div class="pg bul${c.matieres.length>14?' dense':''}">${pageHeader(sc,a)}<div class="title">Bulletin ${c.ecole==='primaire'?'de notes':"d'évaluation"} — ${TLABEL[T]}</div>${infoBlock(e,c,n)}${body}${signBlock(c.ecole)}</div>`;
+ return `<div class="pg bul${c.matieres.length>14?' dense':''}">${pageHeader(sc,a)}<div class="title">Bulletin ${c.ecole==='primaire'?'de notes':"d'évaluation"} — ${TLABEL[T]}</div>${infoBlock(e,c,n)}${body}${signBlock(c.ecole,T!=='T3')}</div>`;
 }
 
 /* ---------- Documents imprimables ---------- */
