@@ -108,7 +108,7 @@ table.data tfoot td{font-weight:700;border-top:2px solid var(--line)}
 .pg .hdr{display:flex;justify-content:space-between;gap:20px;border-bottom:2px solid #000;padding-bottom:6px;margin-bottom:10px}
 .pg .hdrc{display:grid;grid-template-columns:32mm 1fr 32mm;align-items:center;gap:8px}.pg .hdrc .hm{text-align:center}.pg .hdrc .hr{text-align:right;white-space:nowrap}
 /* bulletin : une page A4 remplie, le tableau des matières s'allonge pour occuper la place libre */
-#print .pg.bul{display:flex;flex-direction:column;min-height:268mm}.pv .pg.bul{display:flex;flex-direction:column}.pg.bul .bulfill{flex:1 1 auto;display:flex;flex-direction:column}.pg.bul .bulfill>table{flex:1 1 auto;height:100%}.pg.bul .sign{margin-top:auto;padding-top:14px}
+#print .pg.bul{display:flex;flex-direction:column;min-height:268mm}.pv .pg.bul{display:flex;flex-direction:column}.pg.bul .bulfill>table td{height:6.3mm}.pg.bul .bulfill.mat>table td{height:11mm}.pg.bul.dense .bulfill>table td{height:auto}.pg.bul .bulgrow{flex:1 1 auto;display:flex;flex-direction:column;min-height:30mm}.pg.bul .bulgrow>table{flex:1 1 auto;height:100%}.pg.bul .bulgrow td{vertical-align:top}.pg.bul .sign{margin-top:auto;padding-top:14px}
 /* bulletin : chaque tableau encadré d'un trait épais, en-têtes soulignés, un peu d'espace entre les tableaux */
 .pg.bul table:not(.info){border:2.5px solid #000}.pg.bul table:not(.info) tr:first-child>*{border-top:2.5px solid #000}.pg.bul table:not(.info) tr:last-child>*{border-bottom:2.5px solid #000}.pg.bul table:not(.info) tr>*:first-child{border-left:2.5px solid #000}.pg.bul table:not(.info) tr>*:last-child{border-right:2.5px solid #000}.pg.bul table:not(.info) thead th{border-bottom:1.5px solid #000}.pg.bul table:not(.info)[style*="margin-top"]{margin-top:3.5mm!important}.pg.bul .bulfill{margin-bottom:0}
 .pg .title{text-align:center;font-size:17px;font-weight:bold;margin:8px 0 10px;text-transform:uppercase;letter-spacing:.5px}
@@ -245,7 +245,7 @@ let STORAGE_OK=true;
 function load(){try{const s=localStorage.getItem(KEY);if(s)return migrate(JSON.parse(s))}catch(e){STORAGE_OK=false}return defaultDB()}
 let DB=load();
 function saveLocal(){try{localStorage.setItem(KEY,JSON.stringify(DB));STORAGE_OK=true}catch(e){STORAGE_OK=false;toast("Attention : enregistrement impossible dans ce navigateur. Téléchargez une sauvegarde.")}}
-const APP_VERSION='156 (14/12/2026)';
+const APP_VERSION='157 (14/12/2026)';
 let TRY=false,TRY_REAL=null;
 function save(){if(TRY)return;saveLocal();if(CLOUD){SYNC.dirty=true;saveSync();clearTimeout(SYNC.timer);SYNC.timer=setTimeout(cloudPush,800);renderSync();return}if(FH){SYNC.dirty=true;saveSync();clearTimeout(SYNC.timer);SYNC.timer=setTimeout(writeFile,700);renderSync()}}
 
@@ -1749,10 +1749,10 @@ function bulletinHTML(iid,T){
   if(T==='T3')body+=`<p style="margin:8px 0 0"><b>Décision du conseil des maîtres :</b> ${esc(decisionLabel(i.decision||proposition(i,ra),c))||'..............................................'}</p>`;
  }else{
   const rows=c.matieres.map(m=>{const v=evv.n[m.id]||'';return `<tr><td>${esc(m.nom)}</td>${MAT_SCALE.map(([k])=>`<td class="c">${v===k?'X':''}</td>`).join('')}</tr>`}).join('');
-  body=`<div class="bulfill"><table><thead><tr><th class="c">Domaines d'apprentissage</th>${MAT_SCALE.map(([,t])=>`<th class="c" style="width:85px">${t}</th>`).join('')}</tr></thead><tbody>${rows}</tbody></table></div>`;
+  body=`<div class="bulfill mat"><table><thead><tr><th class="c">Domaines d'apprentissage</th>${MAT_SCALE.map(([,t])=>`<th class="c" style="width:85px">${t}</th>`).join('')}</tr></thead><tbody>${rows}</tbody></table></div>`;
   if(T==='T3')body+=`<p style="margin:8px 0 0"><b>Décision :</b> ${esc(decisionLabel(i.decision||'Admis(e)',c))}</p>`;
  }
- body+=`<table style="margin-top:8px"><tr><td style="width:28%">Absences : ${esc(evv.abs||'0')}</td><td style="height:48px;vertical-align:top">Appréciation de l'enseignant(e) : ${esc(evv.appr||'')}</td></tr></table>`;
+ body+=`<div class="bulgrow"><table style="margin-top:8px"><tr><td style="width:24%">Absences : ${esc(evv.abs||'0')}</td><td>Appréciation et conseils de l'enseignant(e) :<div style="margin-top:4px;font-size:13.5px">${esc(evv.appr||'')}</div></td></tr></table></div>`;
  return `<div class="pg bul${c.matieres.length>14?' dense':''}">${pageHeader(sc,a,false,true)}<div class="title">Bulletin ${c.ecole==='primaire'?'de notes':"d'évaluation"} — ${TLABEL[T]}</div>${infoBlock(e,c,n)}${body}${signBlock(c.ecole,T!=='T3')}</div>`;
 }
 
