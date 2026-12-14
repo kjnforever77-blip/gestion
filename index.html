@@ -245,7 +245,7 @@ let STORAGE_OK=true;
 function load(){try{const s=localStorage.getItem(KEY);if(s)return migrate(JSON.parse(s))}catch(e){STORAGE_OK=false}return defaultDB()}
 let DB=load();
 function saveLocal(){try{localStorage.setItem(KEY,JSON.stringify(DB));STORAGE_OK=true}catch(e){STORAGE_OK=false;toast("Attention : enregistrement impossible dans ce navigateur. Téléchargez une sauvegarde.")}}
-const APP_VERSION='155 (14/12/2026)';
+const APP_VERSION='156 (14/12/2026)';
 let TRY=false,TRY_REAL=null;
 function save(){if(TRY)return;saveLocal();if(CLOUD){SYNC.dirty=true;saveSync();clearTimeout(SYNC.timer);SYNC.timer=setTimeout(cloudPush,800);renderSync();return}if(FH){SYNC.dirty=true;saveSync();clearTimeout(SYNC.timer);SYNC.timer=setTimeout(writeFile,700);renderSync()}}
 
@@ -1741,11 +1741,11 @@ function bulletinHTML(iid,T){
   ${line('Rang',X=>X.res[iid].rang?`${rangTxt(X.res[iid],e.sexe)} / ${n}`:'')}
   ${line('Moyenne de la classe',X=>X.stats?fmtN2(X.stats.moy):'')}
   ${line('Plus forte moyenne',X=>X.stats?fmtN2(X.stats.max):'')}
-  ${line('Plus faible moyenne',X=>X.stats?fmtN2(X.stats.min):'')}
-  ${line('Mention',X=>mention(X.res[iid].moy))}</tbody></table></div>
+  ${line('Plus faible moyenne',X=>X.stats?fmtN2(X.stats.min):'')}</tbody></table></div>
   <table style="margin-top:8px"><tr><th colspan="3" class="c">RÉSULTATS GÉNÉRAUX ${upto<3?`(moyenne des compositions 1 à ${upto})`:'DE L\'ANNÉE'}</th></tr>
   <tr><td>Moyenne générale : <b style="font-size:14px">${ra&&ra.moy!=null?fmtN2(ra.moy):'—'} / 10</b></td><td>Rang général : <b>${rangTxt(ra,e.sexe)}</b> sur ${n}</td><td>Mention : <b>${mention(ra?.moy)}</b></td></tr>
-  <tr><td>Moyenne générale de la classe : ${fmtN2(A.stats?.moy)}</td><td>Plus forte : ${fmtN2(A.stats?.max)}</td><td>Plus faible : ${fmtN2(A.stats?.min)}</td></tr></table>`;
+  <tr><td>Moyenne générale de la classe : ${fmtN2(A.stats?.moy)}</td><td>Plus forte : ${fmtN2(A.stats?.max)}</td><td>Plus faible : ${fmtN2(A.stats?.min)}</td></tr>
+  <tr><td colspan="3" style="font-size:10.5px">Mentions (moyenne sur 10) : moins de 5 = Insuffisant · 5 à 5,99 = Passable · 6 à 7,99 = Assez bien · 8 à 9,99 = Bien · 10 = Très bien</td></tr></table>`;
   if(T==='T3')body+=`<p style="margin:8px 0 0"><b>Décision du conseil des maîtres :</b> ${esc(decisionLabel(i.decision||proposition(i,ra),c))||'..............................................'}</p>`;
  }else{
   const rows=c.matieres.map(m=>{const v=evv.n[m.id]||'';return `<tr><td>${esc(m.nom)}</td>${MAT_SCALE.map(([k])=>`<td class="c">${v===k?'X':''}</td>`).join('')}</tr>`}).join('');
