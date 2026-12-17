@@ -207,7 +207,10 @@ function migrate(d){
  d.paiements.forEach(p=>{if(!p.parts)p.parts={scolarite:+p.montant||0}});
  d.evals=d.evals||{};
  if(!Array.isArray(d.depenses))d.depenses=[];
- if(!Array.isArray(d.settings.depCats)||!d.settings.depCats.length)d.settings.depCats=['Fournitures scolaires','Maintenance et Reparations','Restauration scolaire','Eau et Electricite','Materiel pedagogique','Transport','Communication','Autres'];
+ if(!Array.isArray(d.settings.depCats)||!d.settings.depCats.length)d.settings.depCats=['Fournitures scolaires','Maintenance et Reparations','Restauration scolaire','Eau et Electricite','Materiel pedagogique','Transport','Communication','Fêtes et événements','Autres'];
+ if(!d.settings.depCatFetes){/* v166 : nouvelle catégorie de dépenses pour les fêtes (Noël, fin d'année...), placée avant « Autres » */
+  if(!d.settings.depCats.includes('Fêtes et événements')){const k=d.settings.depCats.indexOf('Autres');d.settings.depCats.splice(k<0?d.settings.depCats.length:k,0,'Fêtes et événements')}
+  d.settings.depCatFetes=true}
  d.settings.cptDep=d.settings.cptDep||{};
  if(!Array.isArray(d.fondsArr))d.fondsArr=[];
  if(!d.settings.dateFix1){/* inscriptions 2026-2027 importées de l'Excel avec la date d'entrée d'origine : date = 1er paiement de l'année */
@@ -245,7 +248,7 @@ let STORAGE_OK=true;
 function load(){try{const s=localStorage.getItem(KEY);if(s)return migrate(JSON.parse(s))}catch(e){STORAGE_OK=false}return defaultDB()}
 let DB=load();
 function saveLocal(){try{localStorage.setItem(KEY,JSON.stringify(DB));STORAGE_OK=true}catch(e){STORAGE_OK=false;toast("Attention : enregistrement impossible dans ce navigateur. Téléchargez une sauvegarde.")}}
-const APP_VERSION='165 (14/12/2026)';
+const APP_VERSION='166 (17/12/2026)';
 let TRY=false,TRY_REAL=null;
 function save(){if(TRY)return;saveLocal();if(CLOUD){SYNC.dirty=true;saveSync();clearTimeout(SYNC.timer);SYNC.timer=setTimeout(cloudPush,800);renderSync();return}if(FH){SYNC.dirty=true;saveSync();clearTimeout(SYNC.timer);SYNC.timer=setTimeout(writeFile,700);renderSync()}}
 
