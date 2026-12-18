@@ -115,6 +115,7 @@ table.data tfoot td{font-weight:700;border-top:2px solid var(--line)}
 .pg table.info td{border:none;padding:2px 4px}
 .pg .sign{display:flex;justify-content:space-between;margin-top:22px;break-inside:avoid;page-break-inside:avoid}
 .pg tr{break-inside:avoid;page-break-inside:avoid}
+.pg tfoot{display:table-row-group} /* v174 : le total s'affiche une seule fois, à la fin, et non en bas de chaque page */
 .pg .sign div{flex:1;text-align:center;min-height:60px}
 .pg .small{font-size:11px}
 .pg .small th,.pg .small td{padding:3px 4px}
@@ -251,7 +252,7 @@ let STORAGE_OK=true;
 function load(){try{const s=localStorage.getItem(KEY);if(s)return migrate(JSON.parse(s))}catch(e){STORAGE_OK=false}return defaultDB()}
 let DB=load();
 function saveLocal(){try{localStorage.setItem(KEY,JSON.stringify(DB));STORAGE_OK=true}catch(e){STORAGE_OK=false;toast("Attention : enregistrement impossible dans ce navigateur. Téléchargez une sauvegarde.")}}
-const APP_VERSION='173 (18/12/2026)';
+const APP_VERSION='174 (18/12/2026)';
 let TRY=false,TRY_REAL=null;
 function save(){if(TRY)return;saveLocal();if(CLOUD){SYNC.dirty=true;saveSync();clearTimeout(SYNC.timer);SYNC.timer=setTimeout(cloudPush,800);renderSync();return}if(FH){SYNC.dirty=true;saveSync();clearTimeout(SYNC.timer);SYNC.timer=setTimeout(writeFile,700);renderSync()}}
 
