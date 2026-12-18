@@ -251,7 +251,7 @@ let STORAGE_OK=true;
 function load(){try{const s=localStorage.getItem(KEY);if(s)return migrate(JSON.parse(s))}catch(e){STORAGE_OK=false}return defaultDB()}
 let DB=load();
 function saveLocal(){try{localStorage.setItem(KEY,JSON.stringify(DB));STORAGE_OK=true}catch(e){STORAGE_OK=false;toast("Attention : enregistrement impossible dans ce navigateur. Téléchargez une sauvegarde.")}}
-const APP_VERSION='170 (17/12/2026)';
+const APP_VERSION='171 (18/12/2026)';
 let TRY=false,TRY_REAL=null;
 function save(){if(TRY)return;saveLocal();if(CLOUD){SYNC.dirty=true;saveSync();clearTimeout(SYNC.timer);SYNC.timer=setTimeout(cloudPush,800);renderSync();return}if(FH){SYNC.dirty=true;saveSync();clearTimeout(SYNC.timer);SYNC.timer=setTimeout(writeFile,700);renderSync()}}
 
@@ -1494,7 +1494,7 @@ function depensesHTML(d1,d2,cat){
  return `<div class="pg">${pageHeader({nom:'Écoles Être et Avoir en Jésus-Christ (primaire et maternelle)'},S().annee)}<div class="title">Registre des dépenses du ${fmtDate(d1)} au ${fmtDate(d2)}${cat?' — '+esc(cat):''}</div>
  <table class="small"><thead><tr><th>Date</th><th>Reçu</th><th>Description</th><th>Catégorie</th><th>Fournisseur</th><th class="r">Montant</th></tr></thead><tbody>${L.map(x=>`<tr><td>${fmtDate(x.date)}</td><td class="c">${esc(x.recu)}</td><td>${esc(x.desc)}</td><td>${esc(x.cat)}</td><td>${esc(x.fournisseur||'')}</td><td class="r">${fcfa(x.montant)}</td></tr>`).join('')||'<tr><td colspan="6" class="c">Aucune dépense</td></tr>'}</tbody><tfoot><tr><th colspan="5">Total (${L.length} dépense(s))</th><th class="r">${fcfa(tot)}</th></tr></tfoot></table>
  <table class="small" style="width:auto;min-width:50%;margin-top:5mm"><thead><tr><th>Catégorie</th><th class="r">Montant</th></tr></thead><tbody>${Object.entries(byCat).sort((a,b)=>b[1]-a[1]).map(([c,v])=>`<tr><td>${esc(c)}</td><td class="r">${fcfa(v)}</td></tr>`).join('')}</tbody></table>
- <div class="sign"><div>Le/La Caissier(ère)</div><div>${dirSig('')}</div></div></div>`;
+ </div>`;
 }
 /* récapitulatif des dépenses : une ligne par catégorie, une colonne par mois */
 function depRecapData(d1,d2){
@@ -1511,7 +1511,7 @@ function depRecapHTML(d1,d2){
  <table class="small"><thead><tr><th>Catégorie</th>${M.map(mo=>`<th class="r">${mm(mo)}</th>`).join('')}<th class="r">Total</th></tr></thead><tbody>${cats.map(c=>`<tr><td>${esc(c)}</td>${M.map(mo=>`<td class="r">${v(c,mo)?fcfa(v(c,mo)):'—'}</td>`).join('')}<td class="r"><b>${fcfa(tc(c))}</b></td></tr>`).join('')||`<tr><td colspan="${M.length+2}" class="c">Aucune dépense</td></tr>`}</tbody>
  <tfoot><tr><th>Total</th>${M.map(mo=>`<th class="r">${fcfa(tm(mo))}</th>`).join('')}<th class="r">${fcfa(tot)}</th></tr></tfoot></table>
  <p class="small">${L.length} dépense(s) enregistrée(s) (dépenses annulées exclues). Le détail se trouve dans le registre des dépenses de la même période.</p>
- <div class="sign"><div>Le/La Caissier(ère)</div><div>${dirSig('')}</div></div></div>`;
+ </div>`;
 }
 function depTotHTML(d1,d2){/* v170 : total des dépenses par mois seulement */
  const {L,M}=depRecapData(d1,d2);const n=mo=>L.filter(x=>(x.date||'').slice(0,7)===mo),sm=a=>a.reduce((s,x)=>s+(+x.montant||0),0),tot=sm(L);
@@ -1519,7 +1519,7 @@ function depTotHTML(d1,d2){/* v170 : total des dépenses par mois seulement */
  <table><thead><tr><th>Mois</th><th class="c">Nombre de dépenses</th><th class="r">Montant total</th></tr></thead><tbody>${M.map(mo=>`<tr><td>${MOIS_FR[+mo.slice(5,7)-1]} ${mo.slice(0,4)}</td><td class="c">${n(mo).length||'—'}</td><td class="r">${n(mo).length?fcfa(sm(n(mo))):'—'}</td></tr>`).join('')}</tbody>
  <tfoot><tr><th>Total</th><th class="c">${L.length}</th><th class="r">${fcfa(tot)}</th></tr></tfoot></table>
  <p class="small">Dépenses annulées exclues. Le détail se trouve dans le registre des dépenses de la même période.</p>
- <div class="sign"><div>Le/La Caissier(ère)</div><div>${dirSig('')}</div></div></div>`;
+ </div>`;
 }
 function depRecapXLSX(d1,d2){const {M,cats,v}=depRecapData(d1,d2);
  const rows=[[`Récapitulatif mensuel des dépenses du ${fmtDate(d1)} au ${fmtDate(d2)}`],[],['Catégorie',...M.map(mo=>MOIS_FR[+mo.slice(5,7)-1]+' '+mo.slice(0,4)),'Total']];
@@ -2147,7 +2147,7 @@ function recapPage(ec,d1,d2){
  ${D.KE.length?`<tr><td>${D.KE.map(rubLabel).join(' + ')} — encaissé pour le compte des parents, hors recettes de l'école</td><td class="r">${fcfa(T.ext)}</td></tr><tr><td>Total encaissé (tout compris)</td><td class="r">${fcfa(T.tot)}</td></tr>`:''}
  </tbody></table>
  <p class="small" style="margin-top:3mm">Les montants sont classés selon la date du reçu. Le détail reçu par reçu figure dans le journal des recettes.</p>
- <div class="sign"><div>Le/La Caissier(ère)</div><div>${dirSig(ec)}</div></div></div>`;
+ </div>`;
 }
 function recapPreset(v,p){p=p||'rc';const y=+today().slice(0,4),set=(a,b)=>{document.getElementById(p+'_d1').value=a;document.getElementById(p+'_d2').value=b;UI.f[p+'d1']=a;UI.f[p+'d2']=b};const sy=+S().annee.slice(0,4);
  if(v==='cy')set(y+'-01-01',y+'-12-31');else if(v==='py')set((y-1)+'-01-01',(y-1)+'-12-31');else if(v==='sy')set(sy+'-09-01',(sy+1)+'-08-31');else if(v==='m'){const m=today().slice(0,7),last=new Date(+m.slice(0,4),+m.slice(5,7),0).getDate();set(m+'-01',m+'-'+String(last).padStart(2,'0'))}}
