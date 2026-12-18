@@ -251,7 +251,7 @@ let STORAGE_OK=true;
 function load(){try{const s=localStorage.getItem(KEY);if(s)return migrate(JSON.parse(s))}catch(e){STORAGE_OK=false}return defaultDB()}
 let DB=load();
 function saveLocal(){try{localStorage.setItem(KEY,JSON.stringify(DB));STORAGE_OK=true}catch(e){STORAGE_OK=false;toast("Attention : enregistrement impossible dans ce navigateur. Téléchargez une sauvegarde.")}}
-const APP_VERSION='171 (18/12/2026)';
+const APP_VERSION='172 (18/12/2026)';
 let TRY=false,TRY_REAL=null;
 function save(){if(TRY)return;saveLocal();if(CLOUD){SYNC.dirty=true;saveSync();clearTimeout(SYNC.timer);SYNC.timer=setTimeout(cloudPush,800);renderSync();return}if(FH){SYNC.dirty=true;saveSync();clearTimeout(SYNC.timer);SYNC.timer=setTimeout(writeFile,700);renderSync()}}
 
@@ -2151,7 +2151,15 @@ function recapPage(ec,d1,d2){
 }
 function recapPreset(v,p){p=p||'rc';const y=+today().slice(0,4),set=(a,b)=>{document.getElementById(p+'_d1').value=a;document.getElementById(p+'_d2').value=b;UI.f[p+'d1']=a;UI.f[p+'d2']=b};const sy=+S().annee.slice(0,4);
  if(v==='cy')set(y+'-01-01',y+'-12-31');else if(v==='py')set((y-1)+'-01-01',(y-1)+'-12-31');else if(v==='sy')set(sy+'-09-01',(sy+1)+'-08-31');else if(v==='m'){const m=today().slice(0,7),last=new Date(+m.slice(0,4),+m.slice(5,7),0).getDate();set(m+'-01',m+'-'+String(last).padStart(2,'0'))}}
-function recapHTML(ec,d1,d2){return ec?recapPage(ec,d1,d2):['primaire','maternelle',''].map(x=>recapPage(x,d1,d2)).join('')}
+function recapBothPage(d1,d2){/* v172 : les deux écoles sur une seule page */
+ const P=recapData('primaire',d1,d2),M=recapData('maternelle',d1,d2),f=v=>v?fcfa(v):'—';
+ const line=(lab,p,m,b)=>{const c=b?'th':'td';return `<tr><${c}>${lab}</${c}><td class="r">${f(p.an)}</td><td class="r">${f(m.an)}</td><td class="r"><b>${f(p.an+m.an)}</b></td><td class="r">${(p.n+m.n)||'—'}</td></tr>`};
+ return `<div class="pg">${pageHeader({nom:'Écoles Être et Avoir en Jésus-Christ (primaire et maternelle)'},P.civ?P.d1.slice(0,4):S().annee).replace('Année scolaire<br>',P.civ?'Année civile<br>':'Année scolaire<br>')}<div class="title">Récapitulatif mensuel des recettes — Primaire et maternelle</div><p>${esc(P.lab)} · arrêté au ${fmtDate(today())} · ${P.T.n+M.T.n} reçu(s), reçus annulés exclus</p>
+ <table><thead><tr><th>Mois</th><th class="r">Primaire</th><th class="r">Maternelle</th><th class="r">Total des recettes</th><th class="r">Nombre de reçus</th></tr></thead><tbody>${P.months.map(m=>line(moisLabel(m),P.R[m],M.R[m])).join('')}</tbody><tfoot>${line('TOTAL',P.T,M.T,true)}</tfoot></table>
+ <p class="small" style="margin-top:3mm">Recettes de l'école seulement (scolarité, goûter, livres) : APE et arriérés des années passées exclus. Les montants sont classés selon la date du reçu. Le détail reçu par reçu figure dans le journal des recettes.</p>
+ </div>`;
+}
+function recapHTML(ec,d1,d2){return ec?recapPage(ec,d1,d2):recapBothPage(d1,d2)}
 function recapXLSX(ec,d1,d2){
  const sheets=(ec?[ec]:['primaire','maternelle','']).map(x=>{const D=recapData(x,d1,d2),nom=x?(x==='primaire'?'Primaire':'Maternelle'):'Ensemble';
   const head=['Mois',...D.KY.map(rubLabel),"Recettes de l'école",...(D.KE.length?[D.KE.map(rubLabel).join(' + ')+' (hors école)','Total encaissé']:[]),'Nb reçus'];
